@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Material Workspace{% endblock %}
+
+{% block content %}
+  <div class="container">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h1 class="h3">Material Workspace</h1>
+      <a class="btn btn-sm btn-primary" href="{% url 'materials:create' %}">Create Material</a>
+    </div>
+
+    <div class="card mb-3 p-3">
+      <form id="filter-form" class="row g-2" hx-get="{% url 'materials:workspace' %}" hx-target="#material-table" hx-swap="outerHTML">
+        <div class="col-auto">
+          <input type="search" name="q" value="{{ q }}" class="form-control" placeholder="Search material number, description, company">
+        </div>
+        <div class="col-auto">
+          <select name="material_type" class="form-select">
+            <option value="">All Types</option>
+            <option value="RM" {% if material_type == 'RM' %}selected{% endif %}>Raw Material</option>
+            <option value="FG" {% if material_type == 'FG' %}selected{% endif %}>Finished Good</option>
+            <option value="SF" {% if material_type == 'SF' %}selected{% endif %}>Semi-Finished</option>
+            <option value="PK" {% if material_type == 'PK' %}selected{% endif %}>Packaging</option>
+            <option value="TG" {% if material_type == 'TG' %}selected{% endif %}>Trading</option>
+          </select>
+        </div>
+        <div class="col-auto">
+          <select name="status" class="form-select">
+            <option value="">All Status</option>
+            <option value="DRAFT" {% if status == 'DRAFT' %}selected{% endif %}>Draft</option>
+            <option value="SUBMITTED" {% if status == 'SUBMITTED' %}selected{% endif %}>Submitted</option>
+          </select>
+        </div>
+        <div class="col-auto">
+          <button type="submit" class="btn btn-secondary">Filter</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="material-table">
+      {% include 'materials/partials/material_table.html' %}
+    </div>
+  </div>
+{% endblock %}

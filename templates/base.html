@@ -1,0 +1,32 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Material MDM{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/materials.css' %}">
+    <script src="https://unpkg.com/htmx.org@1.9.2"></script>
+    <script src="{% static 'js/materials.js' %}"></script>
+  </head>
+  <body>
+    <div class="d-flex">
+      <!-- Sidebar placeholder -->
+      <nav class="bg-dark text-white p-3" style="width:260px; min-height:100vh;">
+        <h4 class="text-primary">Material MDM</h4>
+        <ul class="nav flex-column">
+          <li class="nav-item"><a class="nav-link text-white" href="/materials/create/">Create Material</a></li>
+          <li class="nav-item"><a class="nav-link text-white" href="/materials/">Material Workspace</a></li>
+        </ul>
+      </nav>
+
+      <main class="p-4 flex-grow-1">
+        <div id="messages">{% include 'materials/partials/messages.html' %}</div>
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  </body>
+</html>

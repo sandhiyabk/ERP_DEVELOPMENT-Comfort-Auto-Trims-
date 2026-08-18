@@ -1,0 +1,72 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Material Detail{% endblock %}
+
+{% block content %}
+  <div class="container">
+    <nav aria-label="breadcrumb">
+      <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/">Home</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'materials:workspace' %}">Material Workspace</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Material Detail</li>
+      </ol>
+    </nav>
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <div>
+        <h1 class="h3">{{ material.material_number }}</h1>
+        <p class="text-muted mb-0">{{ material.description }}</p>
+      </div>
+      <div>
+        <a class="btn btn-sm btn-secondary" href="{% url 'materials:workspace' %}">Back to Workspace</a>
+        {% if material.status == 'DRAFT' %}
+          <a class="btn btn-sm btn-primary" href="{% url 'materials:edit' material.pk %}">Edit Draft</a>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card mb-4">
+      <div class="card-body">
+        <div class="mb-3">
+          <span class="badge {% if material.status == 'DRAFT' %}bg-secondary{% else %}bg-success{% endif %}">
+            {{ material.get_status_display }}
+          </span>
+        </div>
+        <dl class="row">
+          <dt class="col-sm-3">Material Number</dt>
+          <dd class="col-sm-9">{{ material.material_number }}</dd>
+
+          <dt class="col-sm-3">Material Type</dt>
+          <dd class="col-sm-9">{{ material.get_material_type_display }}</dd>
+
+          <dt class="col-sm-3">Company ID</dt>
+          <dd class="col-sm-9">{{ material.company_id }}</dd>
+
+          <dt class="col-sm-3">Base UOM</dt>
+          <dd class="col-sm-9">{{ material.base_uom }}</dd>
+
+          <dt class="col-sm-3">Old Material Number</dt>
+          <dd class="col-sm-9">{{ material.old_material_number|default:'—' }}</dd>
+
+          <dt class="col-sm-3">Customer Material Number</dt>
+          <dd class="col-sm-9">{{ material.customer_material_number|default:'—' }}</dd>
+
+          <dt class="col-sm-3">Material Group</dt>
+          <dd class="col-sm-9">{{ material.material_group|default:'—' }}</dd>
+
+          <dt class="col-sm-3">Division</dt>
+          <dd class="col-sm-9">{{ material.division|default:'—' }}</dd>
+
+          <dt class="col-sm-3">HSN/SAC Code</dt>
+          <dd class="col-sm-9">{{ material.hsn_sac_code|default:'—' }}</dd>
+
+          <dt class="col-sm-3">Gross Weight</dt>
+          <dd class="col-sm-9">{{ material.gross_weight|default:'—' }}</dd>
+
+          <dt class="col-sm-3">Last Updated</dt>
+          <dd class="col-sm-9">{{ material.updated_at|date:'Y-m-d H:i' }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+{% endblock %}

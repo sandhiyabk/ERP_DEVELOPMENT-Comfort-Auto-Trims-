@@ -1,0 +1,30 @@
+/* Basic styles for Material MDM */
+body { background: #f8f9fa; }
+.sidebar { width: 260px; }
+
+.tab-error-summary {
+  display: block;
+}
+
+.tab-error-indicator {
+  border-left: 4px solid #dc3545;
+}
+
+.errorlist {
+  color: #dc3545 !important;
+  list-style: none !important;
+  list-style-type: none !important;
+  padding-left: 0 !important;
+  margin: 0 !important;
+  font-size: 0.875rem !important;
+  margin-top: 0.25rem !important;
+  margin-bottom: 0 !important;
+}
+
+.errorlist li {
+  list-style: none !important;
+  list-style-type: none !important;
+  background: none !important;
+  padding-left: 0 !important;
+  margin-left: 0 !important;
+}

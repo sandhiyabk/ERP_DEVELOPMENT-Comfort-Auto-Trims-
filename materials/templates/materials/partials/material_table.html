@@ -1,0 +1,65 @@
+<div class="table-responsive">
+  <table class="table table-striped">
+    <thead>
+      <tr>
+        <th>Material Number</th>
+        <th>Description</th>
+        <th>Type</th>
+        <th>Company</th>
+        <th>Base UOM</th>
+        <th>Status</th>
+        <th>Modified</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% if materials %}
+        {% for m in materials %}
+          <tr>
+            <td>{{ m.material_number }}</td>
+            <td>{{ m.description }}</td>
+            <td>{{ m.get_material_type_display }}</td>
+            <td>{{ m.company_id }}</td>
+            <td>{{ m.base_uom }}</td>
+            <td>
+              <span class="badge {% if m.status == 'DRAFT' %}bg-secondary{% else %}bg-success{% endif %}">
+                {{ m.get_status_display }}
+              </span>
+            </td>
+            <td>{{ m.updated_at|date:'Y-m-d H:i' }}</td>
+            <td>
+              {% if m.status == 'DRAFT' %}
+                <a class="btn btn-sm btn-outline-primary" href="{% url 'materials:edit' m.pk %}">Edit</a>
+              {% else %}
+                <a class="btn btn-sm btn-outline-secondary" href="{% url 'materials:detail' m.pk %}">View</a>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      {% else %}
+        <tr><td colspan="8">No materials found.</td></tr>
+      {% endif %}
+    </tbody>
+  </table>
+
+  {% if page_obj and page_obj.has_other_pages %}
+    <nav>
+      <ul class="pagination">
+        {% if page_obj.has_previous %}
+          <li class="page-item"><a class="page-link" hx-get="?page={{ page_obj.previous_page_number }}&q={{ q }}&status={{ status }}&material_type={{ material_type }}" hx-target="#material-table">Previous</a></li>
+        {% else %}
+          <li class="page-item disabled"><span class="page-link">Previous</span></li>
+        {% endif %}
+
+        <li class="page-item active"><span class="page-link">{{ page_obj.number }}</span></li>
+
+        {% if page_obj.has_next %}
+          <li class="page-item"><a class="page-link" hx-get="?page={{ page_obj.next_page_number }}&q={{ q }}&status={{ status }}&material_type={{ material_type }}" hx-target="#material-table">Next</a></li>
+        {% else %}
+          <li class="page-item disabled"><span class="page-link">Next</span></li>
+        {% endif %}
+      </ul>
+    </nav>
+  {% endif %}
+
+</div>
