@@ -1,32 +1,104 @@
 {% load static %}
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{% block title %}Material MDM{% endblock %}</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'css/materials.css' %}">
-    <script src="https://unpkg.com/htmx.org@1.9.2"></script>
-    <script src="{% static 'js/materials.js' %}"></script>
-  </head>
-  <body>
-    <div class="d-flex">
-      <!-- Sidebar placeholder -->
-      <nav class="bg-dark text-white p-3" style="width:260px; min-height:100vh;">
-        <h4 class="text-primary">Material MDM</h4>
-        <ul class="nav flex-column">
-          <li class="nav-item"><a class="nav-link text-white" href="/materials/create/">Create Material</a></li>
-          <li class="nav-item"><a class="nav-link text-white" href="/materials/">Material Workspace</a></li>
-        </ul>
-      </nav>
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}Material Master MDM{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'css/materials.css' %}">
+<script src="https://unpkg.com/htmx.org@1.9.2"></script>
+<script src="{% static 'js/materials.js' %}"></script>
+</head>
+<body>
 
-      <main class="p-4 flex-grow-1">
-        <div id="messages">{% include 'materials/partials/messages.html' %}</div>
-        {% block content %}{% endblock %}
-      </main>
+<div class="app">
+  <!-- ============ SIDEBAR ============ -->
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-mark">MM</div>
+      <div>
+        <div class="brand-name">Material MDM</div>
+        <div class="brand-sub">Enterprise Suite</div>
+      </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-  </body>
+    <div class="sidebar-section-label">Workspace</div>
+    <a href="{% url 'materials:workspace' %}" class="nav-item {% if request.resolver_match.url_name == 'workspace' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><path d="M3.3 7L12 12l8.7-5M12 22V12"/></svg>
+      Material Workspace
+    </a>
+
+    <div class="sidebar-section-label">Create &amp; Import</div>
+    <a href="{% url 'materials:create' %}" class="nav-item {% if request.resolver_match.url_name == 'create' or request.resolver_match.url_name == 'edit' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+      Create Material
+    </a>
+
+    <div class="sidebar-footer">
+      <span class="dot"></span> ERP Sync connected
+    </div>
+  </aside>
+
+  <!-- ============ MAIN ============ -->
+  <div class="main">
+    <header class="topbar">
+      <div>
+        <div class="breadcrumb" id="breadcrumb">Home <span>/</span> Material Master <span>/</span> <b>{% block breadcrumb %}Workspace{% endblock %}</b></div>
+        <div class="page-title" id="pageTitle">{% block page_title %}Material Workspace{% endblock %}</div>
+      </div>
+      <div class="search-shell" id="openCmdk">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <input type="text" placeholder="Search materials, plants, requests…" readonly>
+        <span class="kbd">Ctrl K</span>
+      </div>
+      <div class="topbar-actions">
+        <button class="icon-btn" id="themeToggle" title="Toggle dark mode" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="themeIcon"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        </button>
+        <button class="icon-btn" id="notifBtn" aria-label="Notifications">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>
+          <span class="ping">4</span>
+        </button>
+        <div class="dropdown" id="notifDropdown">
+          <div class="dropdown-header"><h4>Notifications</h4><a href="#">Mark all read</a></div>
+          <div class="notif-item"><span class="notif-dot"></span><div><div class="notif-text"><b>RM-10245</b> needs correction — HSN code invalid.</div><div class="notif-time">6 minutes ago</div></div></div>
+          <div class="notif-item"><span class="notif-dot"></span><div><div class="notif-text"><b>FG-30871</b> approved and released to Plant 1100.</div><div class="notif-time">1 hour ago</div></div></div>
+        </div>
+        <button class="btn btn-ghost" id="exportBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+          Export
+        </button>
+        <div class="avatar">KJ</div>
+      </div>
+    </header>
+
+    <main class="content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+<!-- Command Palette -->
+<div class="overlay" id="cmdkOverlay">
+  <div class="cmdk">
+    <div class="cmdk-input">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      <input type="text" placeholder="Type a command or search a material…" autofocus id="cmdkInput">
+      <span class="kbd">Esc</span>
+    </div>
+    <div class="cmdk-list">
+      <div class="cmdk-section">Navigate</div>
+      <div class="cmdk-item" onclick="window.location.href='{% url 'materials:workspace' %}'; closeCmdk();"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3z"/></svg>Go to Material Workspace<span class="tag">G W</span></div>
+      <div class="cmdk-section">Actions</div>
+      <div class="cmdk-item" onclick="window.location.href='{% url 'materials:create' %}'; closeCmdk();"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Create new material<span class="tag">N</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+</body>
 </html>

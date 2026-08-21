@@ -169,3 +169,36 @@ class MaterialWorkflowTests(TestCase):
         material.refresh_from_db()
         self.assertEqual(material.status, 'DRAFT')
         self.assertContains(response, 'HSN/SAC Code')
+
+    def test_create_material_with_submit_action_creates_submitted(self):
+        response = self.client.post(
+            reverse('materials:create'),
+            {
+                'action': 'submit',
+                'company_id': 'C300',
+                'description': 'Submitted on create',
+                'material_type': 'RM',
+                'base_uom': 'KG',
+                'hsn_sac_code': '1234567890',
+                'gross_weight': '20.0',
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        material = Material.objects.get(company_id='C300')
+        self.assertEqual(material.status, 'SUBMITTED')
+
+    def test_create_material_with_submit_action_missing_required_fields(self):
+        response = self.client.post(
+            reverse('materials:create'),
+            {
+                'action': 'submit',
+                'company_id': 'C301',
+                'description': 'Incomplete submit on create',
+                'material_type': 'RM',
+                'base_uom': 'KG',
+                # missing hsn_sac_code and gross_weight
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Material.objects.filter(company_id='C301').exists())
+        self.assertContains(response, 'HSN/SAC Code')

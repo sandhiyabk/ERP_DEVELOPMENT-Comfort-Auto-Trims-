@@ -9,30 +9,56 @@ from django.core.exceptions import ValidationError
 
 
 def create_material(request):
-	"""Handle GET (show empty form) and POST (save draft) for creating materials.
+	"""Handle GET (show empty form) and POST (save draft or submit) for creating materials.
 
 	GET /materials/create/ -> display empty form
-	POST /materials/create/ -> validate, generate material_number, save as DRAFT
+	POST /materials/create/ -> validate, generate material_number, save as DRAFT or SUBMITTED
 	Supports HTMX: if request is an HTMX request, return the form partial to replace the form area.
 	"""
 	if request.method == 'POST':
 		form = MaterialForm(request.POST)
 		is_htmx = request.headers.get('Hx-Request') == 'true' or request.META.get('HTTP_HX_REQUEST') == 'true'
+		action = request.POST.get('action', 'draft')
 		if form.is_valid():
 			material = form.save(commit=False)
 			# generate system material number
 			material.material_number = generate_material_number(material.material_type)
-			material.status = 'DRAFT'
-			material.save()
-			messages.success(request, f'Draft saved: {material.material_number}')
+
+			if action == 'submit':
+				try:
+					material.validate_for_submit()
+				except ValidationError as e:
+					form.is_bound = True
+					if not hasattr(form, 'cleaned_data') or form.cleaned_data is None:
+						form.cleaned_data = {}
+					for field, errors in e.message_dict.items():
+						if isinstance(errors, list):
+							for error in errors:
+								form.add_error(field, error)
+						else:
+							form.add_error(field, errors)
+					messages.error(request, 'Please fix validation errors before submitting')
+					if is_htmx:
+						return render(request, 'materials/partials/material_form.html', {'form': form})
+					return render(request, 'materials/create_material.html', {'form': form})
+
+				material.status = 'SUBMITTED'
+				material.save()
+				messages.success(request, f'{material.material_number} submitted')
+			else:
+				material.status = 'DRAFT'
+				material.save()
+				messages.success(request, f'Draft saved: {material.material_number}')
+
 			workspace_url = reverse('materials:workspace')
 			if is_htmx:
-				response = HttpResponse()
+				response = HttpResponse(status=200)
 				response['HX-Redirect'] = workspace_url
 				return response
 			return redirect(workspace_url)
 		else:
 			# Form invalid; if HTMX return partial with errors
+			messages.error(request, 'Please fix form validation errors')
 			if is_htmx:
 				return render(request, 'materials/partials/material_form.html', {'form': form})
 			# For regular POST with form errors, re-render create page
@@ -167,6 +193,8 @@ def submit_material(request, pk):
 			else:
 				form.add_error(field, errors)
 		messages.error(request, 'Please fix validation errors before submitting')
+		material.status = 'DRAFT'
+		material.save()
 		if request.headers.get('Hx-Request') == 'true' or request.META.get('HTTP_HX_REQUEST') == 'true':
 			return render(request, 'materials/partials/material_form.html', {'form': form, 'material': material})
 		return render(request, 'materials/create_material.html', {'form': form, 'material': material})
@@ -176,8 +204,11 @@ def submit_material(request, pk):
 	material.save()
 	messages.success(request, f'{material.material_number} submitted')
 
-	if request.headers.get('Hx-Request') == 'true' or request.META.get('HTTP_HX_REQUEST') == 'true':
-		form = MaterialForm(instance=material)
-		return render(request, 'materials/partials/material_form.html', {'form': form, 'material': material})
+	workspace_url = reverse('materials:workspace')
+	is_htmx = request.headers.get('Hx-Request') == 'true' or request.META.get('HTTP_HX_REQUEST') == 'true'
+	if is_htmx:
+		response = HttpResponse(status=200)
+		response['HX-Redirect'] = workspace_url
+		return response
 
-	return redirect('materials:workspace')
+	return redirect(workspace_url)

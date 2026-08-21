@@ -1,44 +1,51 @@
 {% extends 'base.html' %}
 {% load static %}
-{% block title %}Material Workspace{% endblock %}
+{% block title %}Material Workspace — Material Master MDM{% endblock %}
+{% block breadcrumb %}Material Workspace{% endblock %}
+{% block page_title %}Material Workspace{% endblock %}
 
 {% block content %}
-  <div class="container">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-      <h1 class="h3">Material Workspace</h1>
-      <a class="btn btn-sm btn-primary" href="{% url 'materials:create' %}">Create Material</a>
-    </div>
-
-    <div class="card mb-3 p-3">
-      <form id="filter-form" class="row g-2" hx-get="{% url 'materials:workspace' %}" hx-target="#material-table" hx-swap="outerHTML">
-        <div class="col-auto">
-          <input type="search" name="q" value="{{ q }}" class="form-control" placeholder="Search material number, description, company">
-        </div>
-        <div class="col-auto">
-          <select name="material_type" class="form-select">
-            <option value="">All Types</option>
-            <option value="RM" {% if material_type == 'RM' %}selected{% endif %}>Raw Material</option>
-            <option value="FG" {% if material_type == 'FG' %}selected{% endif %}>Finished Good</option>
-            <option value="SF" {% if material_type == 'SF' %}selected{% endif %}>Semi-Finished</option>
-            <option value="PK" {% if material_type == 'PK' %}selected{% endif %}>Packaging</option>
-            <option value="TG" {% if material_type == 'TG' %}selected{% endif %}>Trading</option>
-          </select>
-        </div>
-        <div class="col-auto">
-          <select name="status" class="form-select">
-            <option value="">All Status</option>
-            <option value="DRAFT" {% if status == 'DRAFT' %}selected{% endif %}>Draft</option>
-            <option value="SUBMITTED" {% if status == 'SUBMITTED' %}selected{% endif %}>Submitted</option>
-          </select>
-        </div>
-        <div class="col-auto">
-          <button type="submit" class="btn btn-secondary">Filter</button>
-        </div>
+  <section class="view active" id="view-workspace">
+    <div class="ws-toolbar">
+      <form id="filter-form" class="ws-search" hx-get="{% url 'materials:workspace' %}" hx-target="#material-table" hx-swap="outerHTML" style="flex:1; display:flex; align-items:center;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <input type="text" name="q" value="{{ q }}" placeholder="Search by material code, description, plant…">
       </form>
+      <button class="btn btn-ghost"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 3H2l8 9.46V19l4 2v-8.54z"/></svg>Filters</button>
+      <button class="btn btn-ghost" id="colChooserBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="18" rx="1"/><rect x="14" y="3" width="7" height="18" rx="1"/></svg>Columns</button>
+      <div class="view-toggle">
+        <button id="tableViewBtn" class="active" title="Table view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="4"/><rect x="3" y="10" width="18" height="4"/><rect x="3" y="16" width="18" height="4"/></svg></button>
+        <button id="cardViewBtn" title="Card view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></button>
+      </div>
+      <a href="{% url 'materials:create' %}" class="btn btn-primary">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+        Create Material
+      </a>
     </div>
 
-    <div id="material-table">
+    <div class="filter-row">
+      <button class="chip active">All types <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg></button>
+      <button class="chip">Plant: 1100, 1200 <span class="x">✕</span></button>
+      <button class="chip">Status: Pending, Needs Correction <span class="x">✕</span></button>
+      <div class="saved-views">
+        <button class="active">All Materials</button>
+        <button>My Drafts</button>
+        <button>Pending My Approval</button>
+        <button>High Priority</button>
+      </div>
+    </div>
+
+    <div class="bulk-bar" id="bulkBar">
+      <span><span class="count" id="bulkCount">0</span> selected</span>
+      <div class="spacer"></div>
+      <button onclick="showToast('Export started for selected rows')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Export</button>
+      <button onclick="clearSelection()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>Clear</button>
+    </div>
+
+    <!-- TABLE VIEW -->
+    <div class="table-card" id="material-table">
       {% include 'materials/partials/material_table.html' %}
     </div>
-  </div>
+
+  </section>
 {% endblock %}

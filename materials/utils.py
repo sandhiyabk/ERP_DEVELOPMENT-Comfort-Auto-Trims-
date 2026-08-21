@@ -39,9 +39,9 @@ def generate_material_number(material_type: str, start: int = 10001, retries: in
     Note: SQLite has limited row-level locking; to be robust we check existence
     and retry if a uniqueness collision occurs.
     """
+    if not material_type or material_type not in PREFIX_MAP:
+        material_type = 'RM'
     prefix = PREFIX_MAP.get(material_type)
-    if not prefix:
-        raise ValueError(f"Unknown material_type: {material_type}")
 
     for attempt in range(retries):
         try:

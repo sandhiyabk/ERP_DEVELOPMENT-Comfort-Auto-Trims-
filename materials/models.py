@@ -119,6 +119,13 @@ class Material(models.Model):
 		if errors:
 			raise ValidationError(errors)
 
+	def completion_percentage(self):
+		required_fields = ['company_id', 'description', 'material_type', 'base_uom', 'hsn_sac_code', 'gross_weight', 'division']
+		if self.status == 'SUBMITTED':
+			return 100
+		filled = sum(1 for f in required_fields if getattr(self, f) is not None and str(getattr(self, f)).strip() != '')
+		return int((filled / len(required_fields)) * 100)
+
 	def __str__(self):
 		return f"{self.material_number} — {self.description}"
 

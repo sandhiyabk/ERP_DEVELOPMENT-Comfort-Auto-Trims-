@@ -1,72 +1,46 @@
 {% extends 'base.html' %}
 {% load static %}
-{% block title %}Material Detail{% endblock %}
+{% block title %}{{ material.material_number }} — Material Master MDM{% endblock %}
+{% block breadcrumb %}Material Detail{% endblock %}
+{% block page_title %}Material Record{% endblock %}
 
 {% block content %}
-  <div class="container">
-    <nav aria-label="breadcrumb">
-      <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="/">Home</a></li>
-        <li class="breadcrumb-item"><a href="{% url 'materials:workspace' %}">Material Workspace</a></li>
-        <li class="breadcrumb-item active" aria-current="page">Material Detail</li>
-      </ol>
-    </nav>
-
-    <div class="d-flex justify-content-between align-items-center mb-3">
-      <div>
-        <h1 class="h3">{{ material.material_number }}</h1>
-        <p class="text-muted mb-0">{{ material.description }}</p>
+  <section class="view active">
+    <div class="card" style="max-width:900px; margin:0 auto;">
+      <div class="card-header">
+        <h3>Material Master Details</h3>
+        <span class="muted mono">{{ material.material_number }}</span>
       </div>
-      <div>
-        <a class="btn btn-sm btn-secondary" href="{% url 'materials:workspace' %}">Back to Workspace</a>
-        {% if material.status == 'DRAFT' %}
-          <a class="btn btn-sm btn-primary" href="{% url 'materials:edit' material.pk %}">Edit Draft</a>
-        {% endif %}
-      </div>
-    </div>
-
-    <div class="card mb-4">
       <div class="card-body">
-        <div class="mb-3">
-          <span class="badge {% if material.status == 'DRAFT' %}bg-secondary{% else %}bg-success{% endif %}">
-            {{ material.get_status_display }}
-          </span>
+        <div style="margin-bottom:18px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
+          <div>
+            <div style="font-size:17px; font-weight:800; color:var(--text-primary);">{{ material.description|default:"Untitled Material" }}</div>
+            <div style="font-size:12.5px; color:var(--text-secondary); margin-top:3px;">Company ID: <b>{{ material.company_id|default:"—" }}</b></div>
+          </div>
+          <span class="status-badge {{ material.status|lower }}">{{ material.get_status_display }}</span>
         </div>
-        <dl class="row">
-          <dt class="col-sm-3">Material Number</dt>
-          <dd class="col-sm-9">{{ material.material_number }}</dd>
 
-          <dt class="col-sm-3">Material Type</dt>
-          <dd class="col-sm-9">{{ material.get_material_type_display }}</dd>
+        <div class="pa-list" style="border:1px solid var(--border); border-radius:10px; overflow:hidden;">
+          <div class="pa-row"><div class="pa-code" style="font-family:inherit; font-weight:600;">Material Number</div><div class="pa-meta mono"><b>{{ material.material_number }}</b></div></div>
+          <div class="pa-row"><div class="pa-code" style="font-family:inherit; font-weight:600;">Material Type</div><div class="pa-meta"><span class="type-pill">{{ material.get_material_type_display|default:"—" }}</span></div></div>
+          <div class="pa-row"><div class="pa-code" style="font-family:inherit; font-weight:600;">Base UOM</div><div class="pa-meta mono">{{ material.base_uom|default:"—" }}</div></div>
+          <div class="pa-row"><div class="pa-code" style="font-family:inherit; font-weight:600;">Old Material Number</div><div class="pa-meta">{{ material.old_material_number|default:"—" }}</div></div>
+          <div class="pa-row"><div class="pa-code" style="font-family:inherit; font-weight:600;">Customer Material Number</div><div class="pa-meta">{{ material.customer_material_number|default:"—" }}</div></div>
+          <div class="pa-row"><div class="pa-code" style="font-family:inherit; font-weight:600;">Material Group</div><div class="pa-meta">{{ material.material_group|default:"—" }}</div></div>
+          <div class="pa-row"><div class="pa-code" style="font-family:inherit; font-weight:600;">Division</div><div class="pa-meta">{{ material.division|default:"—" }}</div></div>
+          <div class="pa-row"><div class="pa-code" style="font-family:inherit; font-weight:600;">HSN/SAC Code</div><div class="pa-meta mono">{{ material.hsn_sac_code|default:"—" }}</div></div>
+          <div class="pa-row"><div class="pa-code" style="font-family:inherit; font-weight:600;">Gross Weight</div><div class="pa-meta mono">{{ material.gross_weight|default:"—" }}</div></div>
+          <div class="pa-row"><div class="pa-code" style="font-family:inherit; font-weight:600;">Net Weight</div><div class="pa-meta mono">{{ material.net_weight|default:"—" }}</div></div>
+          <div class="pa-row"><div class="pa-code" style="font-family:inherit; font-weight:600;">Last Updated</div><div class="pa-meta">{{ material.updated_at|date:'Y-m-d H:i' }}</div></div>
+        </div>
 
-          <dt class="col-sm-3">Company ID</dt>
-          <dd class="col-sm-9">{{ material.company_id }}</dd>
-
-          <dt class="col-sm-3">Base UOM</dt>
-          <dd class="col-sm-9">{{ material.base_uom }}</dd>
-
-          <dt class="col-sm-3">Old Material Number</dt>
-          <dd class="col-sm-9">{{ material.old_material_number|default:'—' }}</dd>
-
-          <dt class="col-sm-3">Customer Material Number</dt>
-          <dd class="col-sm-9">{{ material.customer_material_number|default:'—' }}</dd>
-
-          <dt class="col-sm-3">Material Group</dt>
-          <dd class="col-sm-9">{{ material.material_group|default:'—' }}</dd>
-
-          <dt class="col-sm-3">Division</dt>
-          <dd class="col-sm-9">{{ material.division|default:'—' }}</dd>
-
-          <dt class="col-sm-3">HSN/SAC Code</dt>
-          <dd class="col-sm-9">{{ material.hsn_sac_code|default:'—' }}</dd>
-
-          <dt class="col-sm-3">Gross Weight</dt>
-          <dd class="col-sm-9">{{ material.gross_weight|default:'—' }}</dd>
-
-          <dt class="col-sm-3">Last Updated</dt>
-          <dd class="col-sm-9">{{ material.updated_at|date:'Y-m-d H:i' }}</dd>
-        </dl>
+        <div class="wizard-actions" style="margin-top:24px;">
+          <a href="{% url 'materials:workspace' %}" class="btn btn-ghost">Back to Workspace</a>
+          {% if material.status == 'DRAFT' %}
+            <a href="{% url 'materials:edit' material.pk %}" class="btn btn-primary">Edit Draft</a>
+          {% endif %}
+        </div>
       </div>
     </div>
-  </div>
+  </section>
 {% endblock %}
