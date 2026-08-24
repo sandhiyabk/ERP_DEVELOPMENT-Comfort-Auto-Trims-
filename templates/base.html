@@ -1,0 +1,30 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Material Master{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'materials/css/app.css' %}">
+    <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+    <style>
+      .field-input, .field-select, .field-textarea {
+        width: 100%;
+        border-radius: 1rem;
+        border: 1px solid rgb(226 232 240);
+        background: rgb(248 250 252);
+        padding: 0.75rem 1rem;
+        font-size: 0.875rem;
+        color: rgb(15 23 42);
+        outline: none;
+      }
+      .field-input:focus, .field-select:focus, .field-textarea:focus {
+        border-color: rgb(96 165 250);
+        background: white;
+      }
+    </style>
+  </head>
+  <body>
+    {% block content %}{% endblock %}
+  </body>
+  </html>
