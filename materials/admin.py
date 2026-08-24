@@ -1,10 +1,11 @@
 from django.contrib import admin
-from .models import Material
+
+from .models import MaterialDraft
 
 
-@admin.register(Material)
-class MaterialAdmin(admin.ModelAdmin):
-	list_display = ('material_number', 'description', 'material_type', 'company_id', 'base_uom', 'status', 'updated_at')
-	list_filter = ('material_type', 'status', 'company_id')
-	search_fields = ('material_number', 'description', 'company_id')
+@admin.register(MaterialDraft)
+class MaterialDraftAdmin(admin.ModelAdmin):
+    list_display = ("material_number", "material_description", "material_type", "status", "updated_at")
+    search_fields = ("material_number", "material_description", "material_type", "status")
 
+# Register your models here.

@@ -1,204 +1,218 @@
-from django.test import TestCase
-from django.urls import reverse
-from .models import Material
-from .utils import generate_material_number
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+from django.test import Client, SimpleTestCase, TestCase, override_settings
+
+from .models import MaterialDraft
+from .services import (
+    generate_material_number,
+    get_missing_required_fields,
+    build_validation_errors,
+)
 
 
+@override_settings(ALLOWED_HOSTS=["testserver", "localhost", "127.0.0.1"])
 class MaterialWorkflowTests(TestCase):
-    def test_generate_material_number_increments_per_type(self):
-        material1 = Material.objects.create(
-            material_number='RM-10001',
-            material_type='RM',
-            company_id='C001',
-            description='Raw material one',
-            base_uom='KG',
-        )
-        material2 = Material.objects.create(
-            material_number='RM-10002',
-            material_type='RM',
-            company_id='C001',
-            description='Raw material two',
-            base_uom='KG',
-        )
-        next_number = generate_material_number('RM')
-        self.assertEqual(next_number, 'RM-10003')
+    def setUp(self) -> None:
+        self.client = Client()
 
-    def test_create_material_post_creates_draft(self):
-        response = self.client.post(
-            reverse('materials:create'),
-            {
-                'company_id': 'C100',
-                'description': 'Test material',
-                'material_type': 'FG',
-                'base_uom': 'EA',
-            },
-        )
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.url, reverse('materials:workspace'))
-        material = Material.objects.get(company_id='C100')
-        self.assertEqual(material.status, 'DRAFT')
-        self.assertTrue(material.material_number.startswith('FG-'))
-        self.assertEqual(material.description, 'Test material')
+    def test_save_draft_persists_material(self) -> None:
+        self.client.post("/actions/update-field/", {"field_id": "materialDescription", "value": "Draft Save Test", "active_step": "0"})
+        self.client.post("/actions/update-field/", {"field_id": "materialType", "value": "RAW", "active_step": "0"})
+        response = self.client.post("/actions/save/", {"active_step": "0"})
 
-    def test_create_material_htmx_posts_redirect_to_workspace(self):
-        response = self.client.post(
-            reverse('materials:create'),
-            {
-                'company_id': 'C200',
-                'description': 'HTMX material',
-                'material_type': 'RM',
-                'base_uom': 'KG',
-            },
-            HTTP_HX_REQUEST='true',
-        )
-        if response.status_code == 200 and 'hx-redirect' not in response:
-            # Form might have failed - check for errors in context
-            if 'form' in response.context:
-                print('Form errors:', response.context['form'].errors)
         self.assertEqual(response.status_code, 200)
-        # Django lowercases header names for access
-        self.assertIn('hx-redirect', response)
-        self.assertEqual(response['hx-redirect'], reverse('materials:workspace'))
-        material = Material.objects.get(company_id='C200')
-        self.assertEqual(material.status, 'DRAFT')
+        self.assertTrue(MaterialDraft.objects.filter(material_description="Draft Save Test", status="draft").exists())
 
-    def test_submit_material_changes_status_to_submitted(self):
-        material = Material.objects.create(
-            material_number='RM-10010',
-            material_type='RM',
-            company_id='C010',
-            description='Submit candidate',
-            base_uom='KG',
-            hsn_sac_code='1234567890',
-            gross_weight=10.0,
-            status='DRAFT',
-        )
-        response = self.client.post(reverse('materials:submit', kwargs={'pk': material.pk}))
-        self.assertEqual(response.status_code, 302)
-        material.refresh_from_db()
-        self.assertEqual(material.status, 'SUBMITTED')
+    def test_submit_requires_required_fields(self) -> None:
+        response = self.client.post("/actions/submit/", {"active_step": "0"})
 
-    def test_submit_material_htmx(self):
-        material = Material.objects.create(
-            material_number='RM-10016',
-            material_type='RM',
-            company_id='C016',
-            description='HTMX submit candidate',
-            base_uom='KG',
-            hsn_sac_code='1234567890',
-            gross_weight=15.0,
-            status='DRAFT',
-        )
-        response = self.client.post(
-            reverse('materials:submit', kwargs={'pk': material.pk}),
-            {
-                'company_id': 'C016',
-                'description': 'HTMX submit candidate',
-                'material_type': 'RM',
-                'base_uom': 'KG',
-                'hsn_sac_code': '1234567890',
-                'gross_weight': '15.0',
-            },
-            HTTP_HX_REQUEST='true',
-        )
         self.assertEqual(response.status_code, 200)
-        material.refresh_from_db()
-        self.assertEqual(material.status, 'SUBMITTED')
+        self.assertContains(response, "Cannot submit yet.")
+        self.assertEqual(MaterialDraft.objects.count(), 0)
 
-    def test_submit_material_for_non_draft_redirects_to_detail(self):
-        material = Material.objects.create(
-            material_number='RM-10011',
-            material_type='RM',
-            company_id='C011',
-            description='Already submitted',
-            base_uom='KG',
-            status='SUBMITTED',
-        )
-        response = self.client.post(reverse('materials:submit', kwargs={'pk': material.pk}))
-        self.assertRedirects(response, reverse('materials:detail', kwargs={'pk': material.pk}))
+    def test_submit_with_missing_fields_shows_per_field_errors_and_tab_indicators(self) -> None:
+        response = self.client.post("/actions/submit/", {"active_step": "0"})
 
-    def test_edit_view_redirects_for_submitted_material(self):
-        material = Material.objects.create(
-            material_number='RM-10012',
-            material_type='RM',
-            company_id='C012',
-            description='Submitted only',
-            base_uom='KG',
-            status='SUBMITTED',
-        )
-        response = self.client.get(reverse('materials:edit', kwargs={'pk': material.pk}))
-        self.assertRedirects(response, reverse('materials:detail', kwargs={'pk': material.pk}))
-
-    def test_workspace_filters_search_and_status(self):
-        Material.objects.create(
-            material_number='RM-10013',
-            material_type='RM',
-            company_id='COMP1',
-            description='Filter test one',
-            base_uom='KG',
-            status='DRAFT',
-        )
-        Material.objects.create(
-            material_number='FG-10014',
-            material_type='FG',
-            company_id='COMP2',
-            description='Filter test two',
-            base_uom='EA',
-            status='SUBMITTED',
-        )
-        response = self.client.get(reverse('materials:workspace'), {'q': 'Filter test', 'status': 'DRAFT'})
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'RM-10013')
-        self.assertNotContains(response, 'FG-10014')
+        self.assertContains(response, "This field is required.")
+        self.assertContains(response, "Missing required fields in:")
+        self.assertContains(response, "text-rose-700")
+        self.assertEqual(MaterialDraft.objects.count(), 0)
 
-    def test_submit_rejects_missing_required_finance_fields(self):
-        material = Material.objects.create(
-            material_number='RM-10015',
-            material_type='RM',
-            company_id='C015',
-            description='Incomplete material',
-            base_uom='KG',
-            gross_weight=10,
-            net_weight=8,
-            weight_uom='KG',
-            division='01',
-            status='DRAFT',
-        )
-        response = self.client.post(reverse('materials:submit', kwargs={'pk': material.pk}))
+    def test_save_draft_still_works_when_required_fields_missing(self) -> None:
+        response = self.client.post("/actions/save/", {"active_step": "0"})
+
         self.assertEqual(response.status_code, 200)
-        material.refresh_from_db()
-        self.assertEqual(material.status, 'DRAFT')
-        self.assertContains(response, 'HSN/SAC Code')
+        self.assertTrue(MaterialDraft.objects.filter(status="draft").exists())
 
-    def test_create_material_with_submit_action_creates_submitted(self):
-        response = self.client.post(
-            reverse('materials:create'),
-            {
-                'action': 'submit',
-                'company_id': 'C300',
-                'description': 'Submitted on create',
-                'material_type': 'RM',
-                'base_uom': 'KG',
-                'hsn_sac_code': '1234567890',
-                'gross_weight': '20.0',
-            },
-        )
-        self.assertEqual(response.status_code, 302)
-        material = Material.objects.get(company_id='C300')
-        self.assertEqual(material.status, 'SUBMITTED')
+    def test_submit_persists_pending_record_when_required_fields_present(self) -> None:
+        required_values = {
+            "companyId": "COAT",
+            "materialDescription": "Submit Flow Test",
+            "materialType": "RAW",
+            "baseUnitOfMeasure": "PCE",
+            "materialGroupGeneral": "10193",
+            "hsnSacCode": "94019900",
+            "salesOrgDistChain": "1000/10",
+            "deliveringPlant": "1100",
+            "plant": "1100",
+            "purchasingGroup": "BUY1",
+            "mrpType": "01",
+            "procurementType": "EX",
+            "currencyCode": "INR",
+            "valueGroup": "RM",
+            "priceType": "L",
+            "financePriceUnit": "1",
+        }
+        for field_id, value in required_values.items():
+            self.client.post("/actions/update-field/", {"field_id": field_id, "value": value, "active_step": "0"})
 
-    def test_create_material_with_submit_action_missing_required_fields(self):
-        response = self.client.post(
-            reverse('materials:create'),
-            {
-                'action': 'submit',
-                'company_id': 'C301',
-                'description': 'Incomplete submit on create',
-                'material_type': 'RM',
-                'base_uom': 'KG',
-                # missing hsn_sac_code and gross_weight
-            },
-        )
+        response = self.client.post("/actions/submit/", {"active_step": "0"})
+
         self.assertEqual(response.status_code, 200)
-        self.assertFalse(Material.objects.filter(company_id='C301').exists())
-        self.assertContains(response, 'HSN/SAC Code')
+        self.assertTrue(MaterialDraft.objects.filter(material_description="Submit Flow Test", status="pending").exists())
+
+# Create your tests here.
+
+
+class MaterialUiValidationTests(SimpleTestCase):
+    def test_ui_submit_blocked_on_missing_required_fields_and_save_draft_allowed(self) -> None:
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node.js not available")
+        script = Path(__file__).resolve().parent / "tests_ui.js"
+        result = subprocess.run([node, str(script)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, msg=f"{result.stdout}\n{result.stderr}")
+
+
+API_REQUIRED_PAYLOAD = {
+    "companyId": "COAT",
+    "materialDesc": "API Submit Flow",
+    "materialType": "RAW",
+    "baseUnit": "PCE",
+    "hsnSac": "94019900",
+    "salesOrg": "HSR1",
+    "plant": "HSR1",
+    "procurementType": "EX",
+    "currencyCode": "INR",
+    "valueGroup": "RM",
+}
+
+
+@override_settings(ALLOWED_HOSTS=["testserver", "localhost", "127.0.0.1"])
+class MaterialApiTests(TestCase):
+    def setUp(self) -> None:
+        self.client = Client()
+
+    def _post_json(self, url: str, data: dict):
+        return self.client.post(url, data=json.dumps(data), content_type="application/json")
+
+    def test_list_returns_empty_when_database_empty(self) -> None:
+        response = self.client.get("/api/materials/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["materials"], [])
+
+    def test_save_creates_draft_without_required_validation(self) -> None:
+        response = self._post_json("/api/materials/save/", {"payload": {"materialDesc": "Partial Draft"}})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ok"])
+        self.assertTrue(MaterialDraft.objects.filter(status="draft", material_description="Partial Draft").exists())
+
+    def test_submit_blocks_when_required_fields_missing(self) -> None:
+        response = self._post_json("/api/materials/submit/", {"payload": {"materialDesc": "Incomplete"}})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.json()["ok"])
+        self.assertIn("companyId", response.json()["errors"])
+        self.assertNotIn("materialDesc", response.json()["errors"])
+        self.assertEqual(MaterialDraft.objects.count(), 0)
+
+    def test_submit_persists_pending_when_required_fields_present(self) -> None:
+        response = self._post_json("/api/materials/submit/", {"payload": API_REQUIRED_PAYLOAD})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ok"])
+        self.assertTrue(MaterialDraft.objects.filter(status="pending", material_description="API Submit Flow").exists())
+
+    def test_saved_material_appears_in_list(self) -> None:
+        MaterialDraft.objects.create(
+            material_number="R123456789",
+            material_description="Persisted",
+            material_type="RAW",
+            status="draft",
+            payload={"materialDesc": "Persisted", "materialType": "RAW", "baseUnit": "PCE", "plant": "HSR1"},
+        )
+        response = self.client.get("/api/materials/")
+        materials = response.json()["materials"]
+        self.assertEqual(len(materials), 1)
+        self.assertEqual(materials[0]["materialNumber"], "R123456789")
+        self.assertEqual(materials[0]["status"], "draft")
+
+    def test_status_update_persists(self) -> None:
+        draft = MaterialDraft.objects.create(material_number="R123456788", material_description="A", status="pending", payload={})
+        response = self._post_json(
+            "/api/materials/status/",
+            {"materials": [{"id": draft.id, "materialNumber": draft.material_number}], "status": "approved"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        draft.refresh_from_db()
+        self.assertEqual(draft.status, "approved")
+
+    def test_delete_removes_material(self) -> None:
+        draft = MaterialDraft.objects.create(material_number="R123456787", material_description="A", status="draft", payload={})
+        response = self._post_json("/api/materials/delete/", {"id": draft.id, "materialNumber": draft.material_number})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(MaterialDraft.objects.filter(id=draft.id).exists())
+
+
+class AccountSwitchingTests(TestCase):
+    def test_dashboard_renders_account_switching_logic(self) -> None:
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "You're already in the Approver account.")
+        self.assertContains(response, "selectRole")
+
+
+class MaterialBusinessLogicTests(SimpleTestCase):
+    def test_generate_material_number_prefixes(self) -> None:
+        self.assertTrue(generate_material_number({"materialType": "RAW"}).startswith("R"))
+        self.assertTrue(generate_material_number({"materialType": "FIN"}).startswith("F"))
+        self.assertTrue(generate_material_number({"materialType": "PACK"}).startswith("P"))
+        self.assertTrue(generate_material_number({"materialType": "SEMI"}).startswith("S"))
+        self.assertTrue(generate_material_number({"materialType": "UNKNOWN"}).startswith("M"))
+
+    def test_validation_logic_with_empty_and_valid_values(self) -> None:
+        empty_values = {}
+        missing = get_missing_required_fields(empty_values)
+        self.assertGreater(len(missing), 0)
+
+        required_values = {
+            "companyId": "COAT",
+            "materialNumber": "R123456789",
+            "materialDescription": "Test Material",
+            "materialType": "RAW",
+            "baseUnitOfMeasure": "PCE",
+            "materialGroupGeneral": "10193",
+            "hsnSacCode": "94019900",
+            "salesOrgDistChain": "1000/10",
+            "deliveringPlant": "1100",
+            "plant": "1100",
+            "purchasingGroup": "BUY1",
+            "mrpType": "01",
+            "procurementType": "EX",
+            "currencyCode": "INR",
+            "valueGroup": "RM",
+            "priceType": "L",
+            "financePriceUnit": "1",
+        }
+        missing_valid = get_missing_required_fields(required_values)
+        self.assertEqual(len(missing_valid), 0)
+        errors, tab_counts = build_validation_errors(required_values)
+        self.assertEqual(len(errors), 0)
+        self.assertEqual(len(tab_counts), 0)
