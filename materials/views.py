@@ -152,9 +152,18 @@ def edit_material(request, pk):
 	return render(request, 'materials/create_material.html', {'form': form, 'material': material})
 
 
+<<<<<<< Updated upstream
 def save_draft(request, pk):
 	# placeholder for explicit save-draft endpoint if needed
 	return redirect('materials:edit', pk=pk)
+=======
+def save_draft(request: HttpRequest) -> HttpResponse:
+    active_step = int(request.POST.get("active_step", "0"))
+    persist_current_draft(request, status="draft")
+    context = build_page_context(request, active_step=active_step)
+    context["flash_message"] = "Draft saved to SQLite database."
+    return render(request, "materials/partials/_wizard_shell.html", context)
+>>>>>>> Stashed changes
 
 
 def submit_material(request, pk):

@@ -74,6 +74,7 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
+<<<<<<< Updated upstream
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
@@ -82,8 +83,31 @@ DATABASES = {
         "PASSWORD": "8@23kavi06!",
         "HOST": "aws-0-ap-south-1.pooler.supabase.com",
         "PORT": "5432",
+=======
+SUPABASE_DB_NAME = os.environ.get("SUPABASE_DB_NAME", "")
+
+if SUPABASE_DB_NAME:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": SUPABASE_DB_NAME,
+            "USER": os.environ.get("SUPABASE_DB_USER", ""),
+            "PASSWORD": os.environ.get("SUPABASE_DB_PASSWORD", ""),
+            "HOST": os.environ.get("SUPABASE_DB_HOST", ""),
+            "PORT": os.environ.get("SUPABASE_DB_PORT", "5432"),
+            "OPTIONS": {
+                "sslmode": os.environ.get("SUPABASE_DB_SSLMODE", "require"),
+            },
+        }
     }
-}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+        }
+>>>>>>> Stashed changes
+    }
 
 
 # Password validation

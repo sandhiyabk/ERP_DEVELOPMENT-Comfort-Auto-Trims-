@@ -129,3 +129,17 @@ class Material(models.Model):
 	def __str__(self):
 		return f"{self.material_number} — {self.description}"
 
+<<<<<<< Updated upstream
+=======
+    @property
+    def description(self) -> str:
+        return self.material_description
+
+    @description.setter
+    def description(self, value: str) -> None:
+        self.material_description = value
+
+
+# Alias for backwards compatibility with forms/utils expecting Material
+Material = MaterialDraft
+>>>>>>> Stashed changes

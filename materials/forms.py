@@ -58,79 +58,56 @@ FINANCE_STATUS_CHOICES = [
 ]
 
 
-class MaterialForm(forms.ModelForm):
-    """ModelForm for Material MDM validation.
+class MaterialForm(forms.Form):
+    """Form for Material MDM validation.
     
     During draft creation, most fields are optional. During submit,
-    model.clean() enforces required fields and cross-field validations.
+    validation enforces required fields and cross-field validations.
     """
 
+    company_id = forms.CharField(required=False, widget=forms.TextInput(attrs={'class': 'form-control'}))
+    description = forms.CharField(required=False, widget=forms.TextInput(attrs={'class': 'form-control'}))
+    material_type = forms.ChoiceField(
+        choices=[('', '---------'), ('RAW', 'RAW (Raw Material)'), ('SEMI', 'SEMI (Semi-Finished)'), ('FIN', 'FIN (Finished Good)'), ('PACK', 'PACK (Packaging)'), ('STAT', 'STAT (Trading Good)')],
+        required=False,
+        widget=forms.Select(attrs={'class': 'form-select'})
+    )
     base_uom = forms.ChoiceField(choices=UOM_CHOICES, required=False, widget=forms.Select(attrs={'class': 'form-select'}))
+    old_material_number = forms.CharField(required=False, widget=forms.TextInput(attrs={'class': 'form-control'}))
+    customer_material_number = forms.CharField(required=False, widget=forms.TextInput(attrs={'class': 'form-control'}))
+    material_group = forms.CharField(required=False, widget=forms.TextInput(attrs={'class': 'form-control'}))
+    division = forms.CharField(required=False, widget=forms.TextInput(attrs={'class': 'form-control'}))
+    hsn_sac_code = forms.CharField(required=False, widget=forms.TextInput(attrs={'class': 'form-control'}))
+    gross_weight = forms.DecimalField(required=False, widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.001'}))
+    net_weight = forms.DecimalField(required=False, widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.001'}))
     weight_uom = forms.ChoiceField(choices=UOM_CHOICES, required=False, widget=forms.Select(attrs={'class': 'form-select'}))
+    sales_organization = forms.CharField(required=False, widget=forms.TextInput(attrs={'class': 'form-control'}))
+    distribution_channel = forms.CharField(required=False, widget=forms.TextInput(attrs={'class': 'form-control'}))
     sales_uom = forms.ChoiceField(choices=UOM_CHOICES, required=False, widget=forms.Select(attrs={'class': 'form-select'}))
+    delivering_plant = forms.CharField(required=False, widget=forms.TextInput(attrs={'class': 'form-control'}))
+    sales_status = forms.ChoiceField(choices=SALES_STATUS_CHOICES, required=False, widget=forms.Select(attrs={'class': 'form-select'}))
+    tax_classification = forms.CharField(required=False, widget=forms.TextInput(attrs={'class': 'form-control'}))
+    minimum_order_quantity = forms.DecimalField(required=False, widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.001'}))
+    sales_price = forms.DecimalField(required=False, widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}))
+    sales_currency = forms.CharField(required=False, widget=forms.TextInput(attrs={'class': 'form-control'}))
+    purchasing_organization = forms.CharField(required=False, widget=forms.TextInput(attrs={'class': 'form-control'}))
+    purchasing_group = forms.CharField(required=False, widget=forms.TextInput(attrs={'class': 'form-control'}))
+    procurement_type = forms.ChoiceField(choices=PROCUREMENT_TYPE_CHOICES, required=False, widget=forms.Select(attrs={'class': 'form-select'}))
     purchasing_uom = forms.ChoiceField(choices=UOM_CHOICES, required=False, widget=forms.Select(attrs={'class': 'form-select'}))
     order_uom = forms.ChoiceField(choices=UOM_CHOICES, required=False, widget=forms.Select(attrs={'class': 'form-select'}))
-    sales_status = forms.ChoiceField(choices=SALES_STATUS_CHOICES, required=False, widget=forms.Select(attrs={'class': 'form-select'}))
-    procurement_type = forms.ChoiceField(choices=PROCUREMENT_TYPE_CHOICES, required=False, widget=forms.Select(attrs={'class': 'form-select'}))
+    goods_receipt_processing_days = forms.IntegerField(required=False, widget=forms.NumberInput(attrs={'class': 'form-control'}))
+    planned_delivery_days = forms.IntegerField(required=False, widget=forms.NumberInput(attrs={'class': 'form-control'}))
+    minimum_purchase_quantity = forms.DecimalField(required=False, widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.001'}))
+    supplier_material_number = forms.CharField(required=False, widget=forms.TextInput(attrs={'class': 'form-control'}))
     purchasing_status = forms.ChoiceField(choices=PURCHASING_STATUS_CHOICES, required=False, widget=forms.Select(attrs={'class': 'form-select'}))
+    valuation_class = forms.CharField(required=False, widget=forms.TextInput(attrs={'class': 'form-control'}))
     price_control = forms.ChoiceField(choices=PRICE_CONTROL_CHOICES, required=False, widget=forms.Select(attrs={'class': 'form-select'}))
+    standard_price = forms.DecimalField(required=False, widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}))
+    moving_average_price = forms.DecimalField(required=False, widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}))
+    currency = forms.CharField(required=False, widget=forms.TextInput(attrs={'class': 'form-control'}))
+    valuation_area = forms.CharField(required=False, widget=forms.TextInput(attrs={'class': 'form-control'}))
+    profit_center = forms.CharField(required=False, widget=forms.TextInput(attrs={'class': 'form-control'}))
     finance_status = forms.ChoiceField(choices=FINANCE_STATUS_CHOICES, required=False, widget=forms.Select(attrs={'class': 'form-select'}))
-
-    class Meta:
-        model = Material
-        fields = [
-            'company_id', 'description', 'material_type', 'base_uom',
-            'old_material_number', 'customer_material_number', 'material_group', 'division',
-            'hsn_sac_code', 'gross_weight', 'net_weight', 'weight_uom',
-            'sales_organization', 'distribution_channel', 'sales_uom', 'delivering_plant',
-            'sales_status', 'tax_classification', 'minimum_order_quantity', 'sales_price', 'sales_currency',
-            'purchasing_organization', 'purchasing_group', 'procurement_type', 'purchasing_uom',
-            'order_uom', 'goods_receipt_processing_days', 'planned_delivery_days',
-            'minimum_purchase_quantity', 'supplier_material_number', 'purchasing_status',
-            'valuation_class', 'price_control', 'standard_price', 'moving_average_price',
-            'currency', 'valuation_area', 'profit_center', 'finance_status',
-        ]
-        widgets = {
-            'company_id': forms.TextInput(attrs={'class': 'form-control'}),
-            'description': forms.TextInput(attrs={'class': 'form-control'}),
-            'material_type': forms.Select(attrs={'class': 'form-select'}),
-            'base_uom': forms.Select(attrs={'class': 'form-select'}),
-            'old_material_number': forms.TextInput(attrs={'class': 'form-control'}),
-            'customer_material_number': forms.TextInput(attrs={'class': 'form-control'}),
-            'material_group': forms.TextInput(attrs={'class': 'form-control'}),
-            'division': forms.TextInput(attrs={'class': 'form-control'}),
-            'hsn_sac_code': forms.TextInput(attrs={'class': 'form-control'}),
-            'gross_weight': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.001'}),
-            'net_weight': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.001'}),
-            'weight_uom': forms.Select(attrs={'class': 'form-select'}),
-            'sales_organization': forms.TextInput(attrs={'class': 'form-control'}),
-            'distribution_channel': forms.TextInput(attrs={'class': 'form-control'}),
-            'sales_uom': forms.TextInput(attrs={'class': 'form-control'}),
-            'delivering_plant': forms.TextInput(attrs={'class': 'form-control'}),
-            'sales_status': forms.Select(attrs={'class': 'form-select'}),
-            'tax_classification': forms.TextInput(attrs={'class': 'form-control'}),
-            'minimum_order_quantity': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.001'}),
-            'sales_price': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
-            'sales_currency': forms.TextInput(attrs={'class': 'form-control'}),
-            'purchasing_organization': forms.TextInput(attrs={'class': 'form-control'}),
-            'purchasing_group': forms.TextInput(attrs={'class': 'form-control'}),
-            'procurement_type': forms.Select(attrs={'class': 'form-select'}),
-            'purchasing_uom': forms.TextInput(attrs={'class': 'form-control'}),
-            'order_uom': forms.TextInput(attrs={'class': 'form-control'}),
-            'goods_receipt_processing_days': forms.NumberInput(attrs={'class': 'form-control'}),
-            'planned_delivery_days': forms.NumberInput(attrs={'class': 'form-control'}),
-            'minimum_purchase_quantity': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.001'}),
-            'supplier_material_number': forms.TextInput(attrs={'class': 'form-control'}),
-            'purchasing_status': forms.Select(attrs={'class': 'form-select'}),
-            'valuation_class': forms.TextInput(attrs={'class': 'form-control'}),
-            'price_control': forms.Select(attrs={'class': 'form-select'}),
-            'standard_price': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
-            'moving_average_price': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
-            'currency': forms.TextInput(attrs={'class': 'form-control'}),
-            'valuation_area': forms.TextInput(attrs={'class': 'form-control'}),
-            'profit_center': forms.TextInput(attrs={'class': 'form-control'}),
-            'finance_status': forms.Select(attrs={'class': 'form-select'}),
-        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
