@@ -214,7 +214,13 @@ def format_error_for(field: dict[str, Any], value: Any) -> str | None:
         return None
 
     if field_id == "materialDescription":
-        return "Maximum 50 characters." if len(text) > 50 else None
+        if len(text) < 3:
+            return "Material Description must contain at least 3 characters."
+        if len(text) > 50:
+            return "Maximum 50 characters."
+        if not any(ch.isalnum() for ch in text):
+            return "Material Description cannot contain only special characters."
+        return None
     if field_id == "companyId":
         return "Maximum 4 characters." if len(text) > 4 else None
     if field_id == "oldMaterialNumber":

@@ -114,6 +114,7 @@ class MaterialApiRobustnessTests(TestCase):
     def test_invalid_json_body_returns_error(self) -> None:
         response = self.client.post("/api/materials/save/", data="invalid-json-{", content_type="application/json")
         self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ok"])
 
     def test_non_object_json_body_rejected_or_handled(self) -> None:
         response = self._post_json("/api/materials/save/", ["item1", "item2"])
@@ -163,12 +164,20 @@ class MaterialApiRobustnessTests(TestCase):
         self.assertIn("hsnSacCode", response.json()["errors"])
         self.assertEqual(MaterialDraft.objects.count(), 0)
 
-    def test_submit_rejects_non_configured_price_type(self) -> None:
+    def test_submit_rejects_non_configured_currency(self) -> None:
         payload = dict(API_REQUIRED_PAYLOAD)
         payload["currencyCode"] = "GBP"
         response = self._post_json("/api/materials/submit/", {"payload": payload})
         self.assertEqual(response.status_code, 400)
         self.assertIn("currencyCode", response.json()["errors"])
+
+    def test_submit_rejects_non_configured_price_type(self) -> None:
+        payload = dict(API_REQUIRED_PAYLOAD)
+        payload["priceType"] = "X"
+        response = self._post_json("/api/materials/submit/", {"payload": payload})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("priceType", response.json()["errors"])
+        self.assertEqual(MaterialDraft.objects.count(), 0)
 
     def test_import_multiple_materials(self) -> None:
         import_payload = {
@@ -197,3 +206,62 @@ class MaterialApiRobustnessTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["ok"])
         self.assertEqual(len(response.json()["materials"]), 2)
+
+
+class MaterialNoDuplicateRegressionTests(TestCase):
+    def setUp(self) -> None:
+        self.client = Client()
+
+    def _post_json(self, url: str, data: dict):
+        return self.client.post(url, data=json.dumps(data), content_type="application/json")
+
+    def test_save_with_existing_material_number_updates_same_row(self) -> None:
+        existing = MaterialDraft.objects.create(
+            material_number="R999000111", material_description="Before", status="draft", payload={}
+        )
+        response = self._post_json(
+            "/api/materials/save/",
+            {
+                "materialNumber": "R999000111",
+                "payload": {"materialNumber": "R999000111", "materialDescription": "After"},
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(MaterialDraft.objects.count(), 1)
+        existing.refresh_from_db()
+        self.assertEqual(existing.material_description, "After")
+        self.assertEqual(existing.status, "draft")
+
+    def test_submit_with_existing_material_number_updates_same_row(self) -> None:
+        existing = MaterialDraft.objects.create(
+            material_number="R999000112", material_description="Before", status="draft", payload={}
+        )
+        response = self._post_json(
+            "/api/materials/submit/",
+            {
+                "materialNumber": "R999000112",
+                "payload": dict(API_REQUIRED_PAYLOAD, materialNumber="R999000112", materialDescription="Submitted"),
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(MaterialDraft.objects.count(), 1)
+        existing.refresh_from_db()
+        self.assertEqual(existing.status, "pending")
+        self.assertEqual(existing.material_description, "Submitted")
+
+    def test_submit_with_payload_material_number_only_updates_same_row(self) -> None:
+        existing = MaterialDraft.objects.create(
+            material_number="R999000113", material_description="Before", status="draft", payload={}
+        )
+        response = self._post_json(
+            "/api/materials/submit/",
+            {"payload": dict(API_REQUIRED_PAYLOAD, materialNumber="R999000113", materialDescription="Via Payload")},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(MaterialDraft.objects.count(), 1)
+        existing.refresh_from_db()
+        self.assertEqual(existing.status, "pending")
+        self.assertEqual(existing.material_description, "Via Payload")

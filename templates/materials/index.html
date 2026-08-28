@@ -1284,6 +1284,11 @@ function validateFieldValue(field){
   if(!text) return '';
   const LEN = { materialDescription:50, oldMaterialNumber:10, customerMaterialNumber:16, materialHierarchy:16, eanUpc:16, companyId:4 };
   if(LEN[field.id] && text.length > LEN[field.id]) return 'Maximum '+LEN[field.id]+' characters.';
+  if(field.id==='materialDescription'){
+    if(text.length < 3) return 'Material Description must contain at least 3 characters.';
+    if(!/[A-Za-z0-9]/.test(text)) return 'Material Description cannot contain only special characters.';
+    return '';
+  }
   if(field.id==='hsnSacCode'){
     if(!/^\d+$/.test(text)) return 'HSN/SAC code must contain digits only.';
     if(text.length > 10) return 'HSN/SAC code must not exceed 10 digits.';

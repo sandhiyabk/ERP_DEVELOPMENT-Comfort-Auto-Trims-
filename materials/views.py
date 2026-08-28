@@ -159,13 +159,13 @@ def _resolve_draft(data: dict) -> tuple[MaterialDraft, str]:
     material_number = str(data.get("materialNumber", "")).strip()
     payload = _extract_payload(data)
     draft = MaterialDraft.objects.filter(id=draft_id).first() if draft_id else None
-    if draft is None and material_number:
-        draft = MaterialDraft.objects.filter(material_number=material_number).first()
     if draft is None:
         if not material_number:
             material_number = str(payload.get("materialNumber") or "").strip() or generate_unique_material_number(payload or {})
         payload["materialNumber"] = material_number
-        draft = MaterialDraft(material_number=material_number)
+        draft = MaterialDraft.objects.filter(material_number=material_number).first()
+        if draft is None:
+            draft = MaterialDraft(material_number=material_number)
     return draft, material_number
 
 

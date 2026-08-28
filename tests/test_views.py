@@ -22,14 +22,7 @@ class MaterialWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(MaterialDraft.objects.filter(material_description="Draft Save Test", status="draft").exists())
 
-    def test_submit_requires_required_fields(self) -> None:
-        response = self.client.post("/actions/submit/", {"active_step": "0"})
-
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Cannot submit yet.")
-        self.assertEqual(MaterialDraft.objects.count(), 0)
-
-    def test_submit_with_missing_fields_shows_per_field_errors_and_tab_indicators(self) -> None:
+    def test_submit_blocks_when_required_fields_missing_with_flash_and_field_errors(self) -> None:
         response = self.client.post("/actions/submit/", {"active_step": "0"})
 
         self.assertEqual(response.status_code, 200)
@@ -185,22 +178,23 @@ class MaterialDraftWorkflowEdgeTests(TestCase):
         self.assertEqual(values.get("materialDescription"), "")
         self.assertEqual(values.get("companyId"), "COAT")
 
-    def test_duplicate_draft_copies_values_without_mutating_original(self) -> None:
+    def test_duplicate_draft_replaces_session_with_fresh_sample_values(self) -> None:
+        self.client.post("/actions/update-field/", {"field_id": "materialDescription", "value": "Some Value", "active_step": "0"})
         response = self.client.post("/actions/duplicate/", {"active_step": "0"})
         self.assertEqual(response.status_code, 200)
         values = self.client.session.get("material_wizard_values")
-        self.assertNotEqual(values, {})
-        self.assertTrue(bool(values))
+        self.assertNotEqual(values.get("materialDescription"), "Some Value")
+        self.assertTrue(values.get("materialDescription"))
+        self.assertEqual(values.get("companyId"), "COAT")
+        self.assertIsNone(self.client.session.get("material_current_draft_id"))
 
     def test_checkbox_field_conversion(self) -> None:
         self.client.get("/")
         schema = get_schema()
         checkbox_field = next((f for f in schema["fields"] if "check box" in f["type"].lower()), None)
-        if checkbox_field:
-            field_id = checkbox_field["id"]
-            self.client.post("/actions/update-field/", {"field_id": field_id, "value": "true", "active_step": "0"})
-            self.assertTrue(self.client.session["material_wizard_values"][field_id])
-            self.client.post("/actions/update-field/", {"field_id": field_id, "value": "false", "active_step": "0"})
-            self.assertFalse(self.client.session["material_wizard_values"][field_id])
-        else:
-            self.assertTrue(True)
+        self.assertIsNotNone(checkbox_field)
+        field_id = checkbox_field["id"]
+        self.client.post("/actions/update-field/", {"field_id": field_id, "value": "true", "active_step": "0"})
+        self.assertTrue(self.client.session["material_wizard_values"][field_id])
+        self.client.post("/actions/update-field/", {"field_id": field_id, "value": "false", "active_step": "0"})
+        self.assertFalse(self.client.session["material_wizard_values"][field_id])

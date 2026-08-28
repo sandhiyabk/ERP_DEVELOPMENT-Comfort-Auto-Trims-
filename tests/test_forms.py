@@ -21,6 +21,20 @@ class SpecValidationRulesTests(SimpleTestCase):
         errors, _ = build_validation_errors({"materialDescription": "A" * 50})
         self.assertNotIn("materialDescription", errors)
 
+    def test_description_minimum_length_validation(self) -> None:
+        errors, _ = build_validation_errors({"materialDescription": "AB"})
+        self.assertIn("materialDescription", errors)
+
+        errors, _ = build_validation_errors({"materialDescription": "ABC"})
+        self.assertNotIn("materialDescription", errors)
+
+    def test_description_must_contain_alphanumeric_character(self) -> None:
+        errors, _ = build_validation_errors({"materialDescription": "---@@@+++"})
+        self.assertIn("materialDescription", errors)
+
+        errors, _ = build_validation_errors({"materialDescription": "Black Marine Grade Vinyl - Diamond Textured"})
+        self.assertNotIn("materialDescription", errors)
+
     def test_net_weight_greater_than_gross_weight_rejected(self) -> None:
         errors, _ = build_validation_errors({"grossWeight": "10", "netWeight": "15"})
         self.assertIn("netWeight", errors)
@@ -74,3 +88,48 @@ class SpecValidationRulesTests(SimpleTestCase):
 
         errors, _ = build_validation_errors({"plannedDeliveryTime": "99"})
         self.assertNotIn("plannedDeliveryTime", errors)
+
+    def test_ean_upc_must_be_digits(self) -> None:
+        errors, _ = build_validation_errors({"eanUpc": "8901234567a"})
+        self.assertIn("eanUpc", errors)
+
+        errors, _ = build_validation_errors({"eanUpc": "89012345678901"})
+        self.assertNotIn("eanUpc", errors)
+
+    def test_stock_values_must_be_whole_numbers(self) -> None:
+        errors, _ = build_validation_errors({"safetyStock": "-1"})
+        self.assertIn("safetyStock", errors)
+
+        errors, _ = build_validation_errors({"safetyStock": "1.5"})
+        self.assertIn("safetyStock", errors)
+
+        errors, _ = build_validation_errors({"safetyStock": "120"})
+        self.assertNotIn("safetyStock", errors)
+
+    def test_over_delivery_tolerance_range_and_format(self) -> None:
+        errors, _ = build_validation_errors({"overDeliveryTolerance": "50.123"})
+        self.assertIn("overDeliveryTolerance", errors)
+
+        errors, _ = build_validation_errors({"overDeliveryTolerance": "12.5"})
+        self.assertNotIn("overDeliveryTolerance", errors)
+
+    def test_price_unit_decimal_precision(self) -> None:
+        errors, _ = build_validation_errors({"purchasePriceUnit": "10.001"})
+        self.assertIn("purchasePriceUnit", errors)
+
+        errors, _ = build_validation_errors({"financePriceUnit": "1.5"})
+        self.assertNotIn("financePriceUnit", errors)
+
+    def test_gross_weight_precision(self) -> None:
+        errors, _ = build_validation_errors({"grossWeight": "1000000"})
+        self.assertIn("grossWeight", errors)
+
+        errors, _ = build_validation_errors({"grossWeight": "999999"})
+        self.assertNotIn("grossWeight", errors)
+
+    def test_non_configured_price_type_rejected(self) -> None:
+        errors, _ = build_validation_errors({"priceType": "X"})
+        self.assertIn("priceType", errors)
+
+        errors, _ = build_validation_errors({"priceType": "L"})
+        self.assertNotIn("priceType", errors)
