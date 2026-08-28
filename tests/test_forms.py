@@ -1,90 +1,76 @@
-from django.test import TestCase
+from django.test import SimpleTestCase
 
-from materials.forms import MaterialForm
+from materials.services import build_validation_errors
 
 
-class MaterialFormValidationTests(TestCase):
-    def test_company_id_length_validation(self) -> None:
-        form_invalid = MaterialForm(data={"company_id": "TOOLONG", "description": "Valid Description"})
-        self.assertFalse(form_invalid.is_valid())
-        self.assertIn("company_id", form_invalid.errors)
-        self.assertEqual(form_invalid.errors["company_id"], ["Company ID must not exceed 4 characters."])
-
-    def test_description_length_and_content_validation(self) -> None:
-        form = MaterialForm(data={"description": "AB"})
-        self.assertFalse(form.is_valid())
-        self.assertIn("description", form.errors)
-
-        form = MaterialForm(data={"description": "A" * 51})
-        self.assertFalse(form.is_valid())
-        self.assertIn("description", form.errors)
-
-        form = MaterialForm(data={"description": "---@@@+++"})
-        self.assertFalse(form.is_valid())
-        self.assertIn("description", form.errors)
-
-        form = MaterialForm(data={"description": "Test Material 123"})
-        form.full_clean()
-        self.assertNotIn("description", form.errors)
-
+class SpecValidationRulesTests(SimpleTestCase):
     def test_hsn_sac_code_validation(self) -> None:
-        form = MaterialForm(data={"hsn_sac_code": "12345"})
-        self.assertFalse(form.is_valid())
-        self.assertIn("hsn_sac_code", form.errors)
+        errors, _ = build_validation_errors({"hsnSacCode": "12345"})
+        self.assertNotIn("hsnSacCode", errors)
 
-        form = MaterialForm(data={"hsn_sac_code": "9401990000"})
-        form.full_clean()
-        self.assertNotIn("hsn_sac_code", form.errors)
+        errors, _ = build_validation_errors({"hsnSacCode": "12345678901"})
+        self.assertIn("hsnSacCode", errors)
 
-    def test_net_weight_validation(self) -> None:
-        form = MaterialForm(data={"net_weight": -1.5})
-        self.assertFalse(form.is_valid())
-        self.assertIn("net_weight", form.errors)
+        errors, _ = build_validation_errors({"hsnSacCode": "94019900x"})
+        self.assertIn("hsnSacCode", errors)
 
-        form = MaterialForm(data={"net_weight": 10.0})
-        form.full_clean()
-        self.assertNotIn("net_weight", form.errors)
+    def test_description_length_validation(self) -> None:
+        errors, _ = build_validation_errors({"materialDescription": "A" * 51})
+        self.assertIn("materialDescription", errors)
 
-    def test_sales_price_validation(self) -> None:
-        form = MaterialForm(data={"sales_price": -100})
-        self.assertFalse(form.is_valid())
-        self.assertIn("sales_price", form.errors)
-
-        form = MaterialForm(data={"sales_price": 100, "sales_currency": "INR"})
-        form.full_clean()
-        self.assertNotIn("sales_price", form.errors)
+        errors, _ = build_validation_errors({"materialDescription": "A" * 50})
+        self.assertNotIn("materialDescription", errors)
 
     def test_net_weight_greater_than_gross_weight_rejected(self) -> None:
-        form = MaterialForm(data={"gross_weight": 10.0, "net_weight": 15.0})
-        self.assertFalse(form.is_valid())
-        self.assertIn("__all__", form.errors)
+        errors, _ = build_validation_errors({"grossWeight": "10", "netWeight": "15"})
+        self.assertIn("netWeight", errors)
 
-        form = MaterialForm(data={"gross_weight": 15.0, "net_weight": 10.0})
-        form.full_clean()
-        self.assertNotIn("__all__", form.errors)
+        errors, _ = build_validation_errors({"grossWeight": "15", "netWeight": "10"})
+        self.assertNotIn("netWeight", errors)
 
-    def test_sales_price_submitted_without_currency_rejected(self) -> None:
-        form = MaterialForm(data={"sales_price": 500, "sales_currency": ""})
-        self.assertFalse(form.is_valid())
-        self.assertIn("__all__", form.errors)
+    def test_negative_or_imprecise_weights_rejected(self) -> None:
+        errors, _ = build_validation_errors({"netWeight": "-1.5"})
+        self.assertIn("netWeight", errors)
 
-        form = MaterialForm(data={"sales_price": 500, "sales_currency": "INR"})
-        form.full_clean()
-        self.assertNotIn("__all__", form.errors)
+        errors, _ = build_validation_errors({"netWeight": "1.555"})
+        self.assertIn("netWeight", errors)
 
-    def test_standard_vs_moving_average_price_rules(self) -> None:
-        form = MaterialForm(data={"price_control": "STANDARD", "standard_price": ""})
-        self.assertFalse(form.is_valid())
-        self.assertIn("__all__", form.errors)
+        errors, _ = build_validation_errors({"netWeight": "10.00"})
+        self.assertNotIn("netWeight", errors)
 
-        form = MaterialForm(data={"price_control": "STANDARD", "standard_price": 100})
-        form.full_clean()
-        self.assertNotIn("__all__", form.errors)
+    def test_price_unit_must_be_positive(self) -> None:
+        errors, _ = build_validation_errors({"purchasePriceUnit": "0"})
+        self.assertIn("purchasePriceUnit", errors)
 
-        form = MaterialForm(data={"price_control": "MOVING_AVERAGE", "moving_average_price": ""})
-        self.assertFalse(form.is_valid())
-        self.assertIn("__all__", form.errors)
+        errors, _ = build_validation_errors({"financePriceUnit": "-5"})
+        self.assertIn("financePriceUnit", errors)
 
-        form = MaterialForm(data={"price_control": "MOVING_AVERAGE", "moving_average_price": 150})
-        form.full_clean()
-        self.assertNotIn("__all__", form.errors)
+        errors, _ = build_validation_errors({"purchasePriceUnit": "100"})
+        self.assertNotIn("purchasePriceUnit", errors)
+
+    def test_material_number_format_validated(self) -> None:
+        errors, _ = build_validation_errors({"materialNumber": "1234567890"})
+        self.assertIn("materialNumber", errors)
+
+        errors, _ = build_validation_errors({"materialNumber": "R123456789"})
+        self.assertNotIn("materialNumber", errors)
+
+    def test_non_configured_values_rejected(self) -> None:
+        errors, _ = build_validation_errors({"currencyCode": "GBP"})
+        self.assertIn("currencyCode", errors)
+
+        errors, _ = build_validation_errors({"currencyCode": "AED"})
+        self.assertNotIn("currencyCode", errors)
+
+    def test_delivery_time_and_tolerance_ranges(self) -> None:
+        errors, _ = build_validation_errors({"plannedDeliveryTime": "1000"})
+        self.assertIn("plannedDeliveryTime", errors)
+
+        errors, _ = build_validation_errors({"grProcessingTime": "120"})
+        self.assertIn("grProcessingTime", errors)
+
+        errors, _ = build_validation_errors({"underDeliveryTolerance": "150"})
+        self.assertIn("underDeliveryTolerance", errors)
+
+        errors, _ = build_validation_errors({"plannedDeliveryTime": "99"})
+        self.assertNotIn("plannedDeliveryTime", errors)

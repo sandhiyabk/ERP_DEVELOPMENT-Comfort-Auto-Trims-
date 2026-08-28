@@ -7,15 +7,31 @@ from materials.models import MaterialDraft
 
 API_REQUIRED_PAYLOAD = {
     "companyId": "COAT",
-    "materialDesc": "API Submit Flow",
+    "materialDescription": "API Submit Flow",
     "materialType": "RAW",
-    "baseUnit": "PCE",
-    "hsnSac": "94019900",
-    "salesOrg": "HSR1",
-    "plant": "HSR1",
+    "baseUnitOfMeasure": "KG",
+    "materialGroupGeneral": "10193",
+    "grossWeight": "860",
+    "netWeight": "28",
+    "weightUnit": "KG",
+    "hsnSacCode": "94019900",
+    "salesOrgDistChain": "1000/10",
+    "deliveringPlant": "1100",
+    "itemCategoryGroup": "BASE",
+    "accountAssignmentGroup": "DIR",
+    "taxClassification": "1",
+    "plant": "1100",
+    "purchasingGroup": "BUY1",
+    "orderUnit": "KG",
+    "materialGroupPurchase": "1019",
+    "purchasePriceUnit": "100",
+    "mrpType": "01",
+    "lotSize": "EXT",
     "procurementType": "EX",
     "currencyCode": "INR",
     "valueGroup": "RM",
+    "priceType": "F",
+    "financePriceUnit": "100",
 }
 
 
@@ -33,7 +49,7 @@ class MaterialApiTests(TestCase):
         self.assertEqual(response.json()["materials"], [])
 
     def test_save_creates_draft_without_required_validation(self) -> None:
-        response = self._post_json("/api/materials/save/", {"payload": {"materialDesc": "Partial Draft"}})
+        response = self._post_json("/api/materials/save/", {"payload": {"materialDescription": "Partial Draft"}})
 
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["ok"])
@@ -45,7 +61,7 @@ class MaterialApiTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertFalse(response.json()["ok"])
         self.assertIn("companyId", response.json()["errors"])
-        self.assertNotIn("materialDesc", response.json()["errors"])
+        self.assertIn("materialDescription", response.json()["errors"])
         self.assertEqual(MaterialDraft.objects.count(), 0)
 
     def test_submit_persists_pending_when_required_fields_present(self) -> None:
@@ -132,6 +148,27 @@ class MaterialApiRobustnessTests(TestCase):
     def test_delete_non_existent_material(self) -> None:
         response = self._post_json("/api/materials/delete/", {"materialNumber": "R000000000"})
         self.assertEqual(response.status_code, 200)
+
+    def test_save_blocks_net_weight_greater_than_gross(self) -> None:
+        response = self._post_json("/api/materials/save/", {"payload": {"grossWeight": "10", "netWeight": "20"}})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["errors"]["netWeight"], "Net weight must not exceed gross weight.")
+        self.assertEqual(MaterialDraft.objects.count(), 0)
+
+    def test_submit_rejects_invalid_hsn_code(self) -> None:
+        payload = dict(API_REQUIRED_PAYLOAD)
+        payload["hsnSacCode"] = "12345x"
+        response = self._post_json("/api/materials/submit/", {"payload": payload})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("hsnSacCode", response.json()["errors"])
+        self.assertEqual(MaterialDraft.objects.count(), 0)
+
+    def test_submit_rejects_non_configured_price_type(self) -> None:
+        payload = dict(API_REQUIRED_PAYLOAD)
+        payload["currencyCode"] = "GBP"
+        response = self._post_json("/api/materials/submit/", {"payload": payload})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("currencyCode", response.json()["errors"])
 
     def test_import_multiple_materials(self) -> None:
         import_payload = {

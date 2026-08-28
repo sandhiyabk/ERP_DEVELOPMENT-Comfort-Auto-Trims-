@@ -1,223 +1,284 @@
-from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib import messages
-from django.http import HttpResponse
-from django.urls import reverse
-from .forms import MaterialForm
-from .models import Material
-from .utils import generate_material_number
-from django.core.exceptions import ValidationError
+import json
+
+from django.db.utils import OperationalError
+from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.shortcuts import render
+from django.views.decorators.csrf import ensure_csrf_cookie
+
+from .models import MaterialDraft
+from .services import (
+    apply_field_update,
+    build_page_context,
+    build_validation_errors,
+    duplicate_sample_values,
+    format_relative_time,
+    generate_unique_material_number,
+    get_values,
+    load_draft_into_session,
+    persist_current_draft,
+    reset_values,
+    set_show_validation_errors,
+    weight_cross_error,
+)
 
 
-def create_material(request):
-	"""Handle GET (show empty form) and POST (save draft or submit) for creating materials.
-
-	GET /materials/create/ -> display empty form
-	POST /materials/create/ -> validate, generate material_number, save as DRAFT or SUBMITTED
-	Supports HTMX: if request is an HTMX request, return the form partial to replace the form area.
-	"""
-	if request.method == 'POST':
-		form = MaterialForm(request.POST)
-		is_htmx = request.headers.get('Hx-Request') == 'true' or request.META.get('HTTP_HX_REQUEST') == 'true'
-		action = request.POST.get('action', 'draft')
-		if form.is_valid():
-			material = form.save(commit=False)
-			# generate system material number
-			material.material_number = generate_material_number(material.material_type)
-
-			if action == 'submit':
-				try:
-					material.validate_for_submit()
-				except ValidationError as e:
-					form.is_bound = True
-					if not hasattr(form, 'cleaned_data') or form.cleaned_data is None:
-						form.cleaned_data = {}
-					for field, errors in e.message_dict.items():
-						if isinstance(errors, list):
-							for error in errors:
-								form.add_error(field, error)
-						else:
-							form.add_error(field, errors)
-					messages.error(request, 'Please fix validation errors before submitting')
-					if is_htmx:
-						return render(request, 'materials/partials/material_form.html', {'form': form})
-					return render(request, 'materials/create_material.html', {'form': form})
-
-				material.status = 'SUBMITTED'
-				material.save()
-				messages.success(request, f'{material.material_number} submitted')
-			else:
-				material.status = 'DRAFT'
-				material.save()
-				messages.success(request, f'Draft saved: {material.material_number}')
-
-			workspace_url = reverse('materials:workspace')
-			if is_htmx:
-				response = HttpResponse(status=200)
-				response['HX-Redirect'] = workspace_url
-				return response
-			return redirect(workspace_url)
-		else:
-			# Form invalid; if HTMX return partial with errors
-			messages.error(request, 'Please fix form validation errors')
-			if is_htmx:
-				return render(request, 'materials/partials/material_form.html', {'form': form})
-			# For regular POST with form errors, re-render create page
-			return render(request, 'materials/create_material.html', {'form': form})
-	else:
-		form = MaterialForm()
-
-	return render(request, 'materials/create_material.html', {'form': form})
+@ensure_csrf_cookie
+def dashboard(request: HttpRequest) -> HttpResponse:
+    active_step = int(request.GET.get("step", "0"))
+    context = build_page_context(request, active_step=active_step)
+    return render(request, "materials/index.html", context)
 
 
-from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
-from django.db.models import Q
+def step_partial(request: HttpRequest, step: int) -> HttpResponse:
+    context = build_page_context(request, active_step=step)
+    template_name = "materials/partials/_wizard_shell.html" if request.headers.get("HX-Request") else "materials/index.html"
+    return render(request, template_name, context)
 
 
-def material_workspace(request):
-	"""Material workspace with search, filters, and pagination.
-
-	Supports HTMX: when the request is HTMX, only the table partial is returned
-	so the page can update dynamically without a full reload.
-	"""
-	qs = Material.objects.all()
-
-	# Filtering
-	q = request.GET.get('q', '').strip()
-	status = request.GET.get('status', '')
-	mtype = request.GET.get('material_type', '')
-
-	if q:
-		qs = qs.filter(
-			Q(material_number__icontains=q) |
-			Q(description__icontains=q) |
-			Q(company_id__icontains=q)
-		)
-
-	if status:
-		qs = qs.filter(status=status)
-
-	if mtype:
-		qs = qs.filter(material_type=mtype)
-
-	qs = qs.order_by('-updated_at')
-
-	# Pagination
-	page = request.GET.get('page', 1)
-	paginator = Paginator(qs, 10)
-	try:
-		page_obj = paginator.page(page)
-	except PageNotAnInteger:
-		page_obj = paginator.page(1)
-	except EmptyPage:
-		page_obj = paginator.page(paginator.num_pages)
-
-	context = {
-		'materials': page_obj.object_list,
-		'page_obj': page_obj,
-		'paginator': paginator,
-		'q': q,
-		'status': status,
-		'material_type': mtype,
-	}
-
-	if request.headers.get('Hx-Request') == 'true' or request.META.get('HTTP_HX_REQUEST') == 'true':
-		return render(request, 'materials/partials/material_table.html', context)
-
-	return render(request, 'materials/material_workspace.html', context)
+def update_field(request: HttpRequest) -> HttpResponse:
+    field_id = request.POST.get("field_id", "")
+    raw_value = request.POST.get("value", "")
+    active_step = int(request.POST.get("active_step", "0"))
+    apply_field_update(request, field_id, raw_value)
+    context = build_page_context(request, active_step=active_step)
+    return render(request, "materials/partials/_wizard_shell.html", context)
 
 
-def material_detail(request, pk):
-	material = get_object_or_404(Material, pk=pk)
-	return render(request, 'materials/material_detail.html', {'material': material})
+def reset_draft(request: HttpRequest) -> HttpResponse:
+    active_step = int(request.POST.get("active_step", "0"))
+    reset_values(request)
+    set_show_validation_errors(request, False)
+    context = build_page_context(request, active_step=active_step)
+    return render(request, "materials/partials/_wizard_shell.html", context)
 
 
-def edit_material(request, pk):
-	material = get_object_or_404(Material, pk=pk)
-	if material.status != 'DRAFT':
-		messages.warning(request, 'Only draft materials can be edited')
-		return redirect('materials:detail', pk=material.pk)
-
-	if request.method == 'POST':
-		form = MaterialForm(request.POST, instance=material)
-		if form.is_valid():
-			form.save()
-			messages.success(request, 'Draft updated')
-			# HTMX: return updated partial so frontend can refresh without full reload
-			if request.headers.get('Hx-Request') == 'true' or request.META.get('HTTP_HX_REQUEST') == 'true':
-				form = MaterialForm(instance=material)
-				return render(request, 'materials/partials/material_form.html', {'form': form, 'material': material})
-			return redirect('materials:workspace')
-	else:
-		form = MaterialForm(instance=material)
-	return render(request, 'materials/create_material.html', {'form': form, 'material': material})
+def duplicate_draft(request: HttpRequest) -> HttpResponse:
+    active_step = int(request.POST.get("active_step", "0"))
+    duplicate_sample_values(request)
+    set_show_validation_errors(request, False)
+    context = build_page_context(request, active_step=active_step)
+    return render(request, "materials/partials/_wizard_shell.html", context)
 
 
-<<<<<<< Updated upstream
-def save_draft(request, pk):
-	# placeholder for explicit save-draft endpoint if needed
-	return redirect('materials:edit', pk=pk)
-=======
 def save_draft(request: HttpRequest) -> HttpResponse:
     active_step = int(request.POST.get("active_step", "0"))
+    _, weight_message = weight_cross_error(get_values(request))
+    if weight_message:
+        context = build_page_context(request, active_step=active_step)
+        context["flash_error"] = weight_message
+        return render(request, "materials/partials/_wizard_shell.html", context)
     persist_current_draft(request, status="draft")
     context = build_page_context(request, active_step=active_step)
-    context["flash_message"] = "Draft saved to SQLite database."
+    context["flash_message"] = "Draft saved to Supabase PostgreSQL."
     return render(request, "materials/partials/_wizard_shell.html", context)
->>>>>>> Stashed changes
 
 
-def submit_material(request, pk):
-	material = get_object_or_404(Material, pk=pk)
-	if request.method != 'POST':
-		return redirect('materials:edit', pk=pk)
+def submit_draft(request: HttpRequest) -> HttpResponse:
+    active_step = int(request.POST.get("active_step", "0"))
+    values = get_values(request)
+    if not str(values.get("materialNumber") or "").strip():
+        values["materialNumber"] = generate_unique_material_number(values)
+    field_errors, _ = build_validation_errors(values)
+    if field_errors:
+        set_show_validation_errors(request, True)
+        context = build_page_context(request, active_step=active_step)
+        context["flash_error"] = "Cannot submit yet. Review the highlighted fields."
+        return render(request, "materials/partials/_wizard_shell.html", context)
+    draft, _, _ = persist_current_draft(request, status="pending")
+    set_show_validation_errors(request, False)
+    context = build_page_context(request, active_step=active_step)
+    context["flash_message"] = f"{draft.material_number} submitted for approval."
+    return render(request, "materials/partials/_wizard_shell.html", context)
 
-	if material.status != 'DRAFT':
-		messages.warning(request, 'Only drafts can be submitted')
-		if request.headers.get('Hx-Request') == 'true' or request.META.get('HTTP_HX_REQUEST') == 'true':
-			form = MaterialForm(instance=material)
-			return render(request, 'materials/partials/material_form.html', {'form': form, 'material': material})
-		return redirect('materials:detail', pk=material.pk)
+def load_draft(request: HttpRequest, draft_id: int) -> HttpResponse:
+    active_step = int(request.GET.get("step", "0"))
+    draft = load_draft_into_session(request, draft_id)
+    set_show_validation_errors(request, False)
+    context = build_page_context(request, active_step=active_step)
+    context["flash_message"] = f"Loaded {draft.material_number}." if draft else "Draft not found."
+    return render(request, "materials/partials/_wizard_shell.html", context)
 
-	form = MaterialForm(request.POST or None, instance=material)
-	if request.POST:
-		if form.is_valid():
-			material = form.save(commit=False)
-		else:
-			messages.error(request, 'Please fix form validation errors before submitting')
-			if request.headers.get('Hx-Request') == 'true' or request.META.get('HTTP_HX_REQUEST') == 'true':
-				return render(request, 'materials/partials/material_form.html', {'form': form, 'material': material})
-			return render(request, 'materials/create_material.html', {'form': form, 'material': material})
 
-	# Validate material required fields before submission
-	try:
-		material.validate_for_submit()
-	except ValidationError as e:
-		form.is_bound = True
-		if not hasattr(form, 'cleaned_data') or form.cleaned_data is None:
-			form.cleaned_data = {}
-		for field, errors in e.message_dict.items():
-			if isinstance(errors, list):
-				for error in errors:
-					form.add_error(field, error)
-			else:
-				form.add_error(field, errors)
-		messages.error(request, 'Please fix validation errors before submitting')
-		material.status = 'DRAFT'
-		material.save()
-		if request.headers.get('Hx-Request') == 'true' or request.META.get('HTTP_HX_REQUEST') == 'true':
-			return render(request, 'materials/partials/material_form.html', {'form': form, 'material': material})
-		return render(request, 'materials/create_material.html', {'form': form, 'material': material})
+# ---------------------------------------------------------------------------
+# JSON API used by the dashboard UI (templates/materials/index.html).
+# All reads/writes go through the Django ORM into the configured PostgreSQL DB.
+# ---------------------------------------------------------------------------
 
-	# All good: change status
-	material.status = 'SUBMITTED'
-	material.save()
-	messages.success(request, f'{material.material_number} submitted')
+def _is_empty(value) -> bool:
+    if isinstance(value, bool):
+        return not value
+    return not str(value or "").strip()
 
-	workspace_url = reverse('materials:workspace')
-	is_htmx = request.headers.get('Hx-Request') == 'true' or request.META.get('HTTP_HX_REQUEST') == 'true'
-	if is_htmx:
-		response = HttpResponse(status=200)
-		response['HX-Redirect'] = workspace_url
-		return response
 
-	return redirect(workspace_url)
+def _pick_payload(payload: dict, *keys: str) -> str:
+    for key in keys:
+        value = payload.get(key)
+        if not _is_empty(value):
+            return str(value)
+    return ""
+
+
+def _record_summary(payload: dict) -> dict:
+    return {
+        "materialDesc": _pick_payload(payload, "materialDesc", "materialDescription") or "Untitled material",
+        "materialType": _pick_payload(payload, "materialType"),
+        "baseUnit": _pick_payload(payload, "baseUnit", "baseUnitOfMeasure") or "PCE",
+        "plant": _pick_payload(payload, "plant") or "1100",
+        "submittedBy": _pick_payload(payload, "submittedBy") or "Sreekanth K",
+    }
+
+
+def serialize_material(draft: MaterialDraft) -> dict:
+    payload = draft.payload or {}
+    summary = _record_summary(payload)
+    return {
+        "id": draft.id,
+        "materialNumber": draft.material_number,
+        "materialDesc": summary["materialDesc"],
+        "materialType": summary["materialType"],
+        "baseUnit": summary["baseUnit"],
+        "plant": summary["plant"],
+        "status": draft.status,
+        "updated": format_relative_time(draft.updated_at),
+        "dateISO": draft.updated_at.date().isoformat(),
+        "submittedBy": summary["submittedBy"],
+        "allFields": payload,
+    }
+
+
+def _read_json_body(request: HttpRequest) -> dict:
+    try:
+        data = json.loads(request.body or b"{}")
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        data = dict(request.POST.items())
+    return data if isinstance(data, dict) else {}
+
+
+def _resolve_draft(data: dict) -> tuple[MaterialDraft, str]:
+    draft_id = data.get("id")
+    material_number = str(data.get("materialNumber", "")).strip()
+    payload = _extract_payload(data)
+    draft = MaterialDraft.objects.filter(id=draft_id).first() if draft_id else None
+    if draft is None and material_number:
+        draft = MaterialDraft.objects.filter(material_number=material_number).first()
+    if draft is None:
+        if not material_number:
+            material_number = str(payload.get("materialNumber") or "").strip() or generate_unique_material_number(payload or {})
+        payload["materialNumber"] = material_number
+        draft = MaterialDraft(material_number=material_number)
+    return draft, material_number
+
+
+def _apply_and_save(draft: MaterialDraft, payload: dict, status: str) -> MaterialDraft:
+    summary = _record_summary(payload)
+    draft.material_description = summary["materialDesc"]
+    draft.material_type = summary["materialType"]
+    draft.status = status
+    draft.payload = payload
+    draft.save()
+    return draft
+
+
+def _extract_payload(data: dict) -> dict:
+    payload = data.get("payload") or data.get("fields") or {}
+    if not isinstance(payload, dict):
+        payload = {}
+    return payload
+
+
+def _ensure_material_number(payload: dict, data: dict) -> dict:
+    if str(payload.get("materialNumber") or "").strip():
+        return payload
+    material_number = str(data.get("materialNumber") or "").strip()
+    if not material_number:
+        draft_id = data.get("id")
+        draft = MaterialDraft.objects.filter(id=draft_id).first() if draft_id else None
+        if draft:
+            material_number = draft.material_number
+        else:
+            material_number = generate_unique_material_number(payload or {})
+    payload["materialNumber"] = material_number
+    return payload
+
+
+def material_list(request: HttpRequest) -> JsonResponse:
+    try:
+        drafts = MaterialDraft.objects.all()
+    except OperationalError:
+        return JsonResponse({"materials": []})
+    return JsonResponse({"materials": [serialize_material(draft) for draft in drafts]})
+
+
+def material_save(request: HttpRequest) -> JsonResponse:
+    data = _read_json_body(request)
+    payload = _extract_payload(data)
+    weight_field, weight_message = weight_cross_error(payload)
+    if weight_field:
+        return JsonResponse({"ok": False, "errors": {weight_field: weight_message}}, status=400)
+    try:
+        draft, _ = _resolve_draft(data)
+        draft = _apply_and_save(draft, payload, "draft")
+    except OperationalError:
+        return JsonResponse({"ok": False, "error": "Database unavailable. Please try again."}, status=503)
+    return JsonResponse({"ok": True, "material": serialize_material(draft)})
+
+
+def material_submit(request: HttpRequest) -> JsonResponse:
+    data = _read_json_body(request)
+    payload = _extract_payload(data)
+    payload = _ensure_material_number(payload, data)
+    field_errors, missing_tab_counts = build_validation_errors(payload)
+    if field_errors:
+        return JsonResponse(
+            {"ok": False, "errors": field_errors, "missing_tab_counts": missing_tab_counts},
+            status=400,
+        )
+    try:
+        draft, _ = _resolve_draft(data)
+        draft = _apply_and_save(draft, payload, "pending")
+    except OperationalError:
+        return JsonResponse({"ok": False, "error": "Database unavailable. Please try again."}, status=503)
+    return JsonResponse({"ok": True, "material": serialize_material(draft)})
+
+
+def material_status(request: HttpRequest) -> JsonResponse:
+    data = _read_json_body(request)
+    status = str(data.get("status", "")).strip()
+    if status not in {"draft", "pending", "approved", "changes"}:
+        return JsonResponse({"ok": False, "error": "Invalid status."}, status=400)
+    items = data.get("materials") or []
+    try:
+        for item in items:
+            draft, _ = _resolve_draft(item)
+            draft.status = status
+            draft.save()
+    except OperationalError:
+        return JsonResponse({"ok": False, "error": "Database unavailable. Please try again."}, status=503)
+    return JsonResponse({"ok": True})
+
+
+def material_delete(request: HttpRequest) -> JsonResponse:
+    data = _read_json_body(request)
+    try:
+        draft, _ = _resolve_draft(data)
+        if draft.id:
+            draft.delete()
+    except OperationalError:
+        return JsonResponse({"ok": False, "error": "Database unavailable. Please try again."}, status=503)
+    return JsonResponse({"ok": True})
+
+
+def material_import(request: HttpRequest) -> JsonResponse:
+    data = _read_json_body(request)
+    items = data.get("materials") or []
+    created = []
+    try:
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            payload = _extract_payload(item)
+            draft, _ = _resolve_draft(item)
+            created.append(serialize_material(_apply_and_save(draft, payload, "draft")))
+    except OperationalError:
+        return JsonResponse({"ok": False, "error": "Database unavailable. Please try again."}, status=503)
+    return JsonResponse({"ok": True, "materials": created})

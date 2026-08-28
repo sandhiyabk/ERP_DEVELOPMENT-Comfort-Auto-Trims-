@@ -33,8 +33,8 @@ class MaterialWorkflowTests(TestCase):
         response = self.client.post("/actions/submit/", {"active_step": "0"})
 
         self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Cannot submit yet.")
         self.assertContains(response, "This field is required.")
-        self.assertContains(response, "Missing required fields in:")
         self.assertContains(response, "text-rose-700")
         self.assertEqual(MaterialDraft.objects.count(), 0)
 
@@ -49,14 +49,24 @@ class MaterialWorkflowTests(TestCase):
             "companyId": "COAT",
             "materialDescription": "Submit Flow Test",
             "materialType": "RAW",
-            "baseUnitOfMeasure": "PCE",
+            "baseUnitOfMeasure": "KG",
             "materialGroupGeneral": "10193",
+            "grossWeight": "860",
+            "netWeight": "28",
+            "weightUnit": "KG",
             "hsnSacCode": "94019900",
             "salesOrgDistChain": "1000/10",
             "deliveringPlant": "1100",
+            "itemCategoryGroup": "BASE",
+            "accountAssignmentGroup": "DIR",
+            "taxClassification": "1",
             "plant": "1100",
             "purchasingGroup": "BUY1",
+            "orderUnit": "KG",
+            "materialGroupPurchase": "1019",
+            "purchasePriceUnit": "100",
             "mrpType": "01",
+            "lotSize": "EXT",
             "procurementType": "EX",
             "currencyCode": "INR",
             "valueGroup": "RM",
@@ -99,14 +109,24 @@ class MaterialBusinessLogicTests(SimpleTestCase):
             "materialNumber": "R123456789",
             "materialDescription": "Test Material",
             "materialType": "RAW",
-            "baseUnitOfMeasure": "PCE",
+            "baseUnitOfMeasure": "KG",
             "materialGroupGeneral": "10193",
+            "grossWeight": "860",
+            "netWeight": "28",
+            "weightUnit": "KG",
             "hsnSacCode": "94019900",
             "salesOrgDistChain": "1000/10",
             "deliveringPlant": "1100",
+            "itemCategoryGroup": "BASE",
+            "accountAssignmentGroup": "DIR",
+            "taxClassification": "1",
             "plant": "1100",
             "purchasingGroup": "BUY1",
+            "orderUnit": "KG",
+            "materialGroupPurchase": "1019",
+            "purchasePriceUnit": "100",
             "mrpType": "01",
+            "lotSize": "EXT",
             "procurementType": "EX",
             "currencyCode": "INR",
             "valueGroup": "RM",
